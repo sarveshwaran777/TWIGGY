@@ -65,7 +65,12 @@ export function useTwiggy() {
   const [statusState, setStatusState] = useState<TwiggyVisualState>("idle");
   const [statusLabel, setStatusLabel] = useState<string>("Ready");
   const [error, setError] = useState<string | null>(null);
-  const [providerInfo, setProviderInfo] = useState<{ model?: string; ollama_available?: boolean }>({});
+  const [providerInfo, setProviderInfo] = useState<{
+    ai_provider?: string;
+    model?: string;
+    model_available?: boolean;
+    ollama_available?: boolean;
+  }>({});
 
   useEffect(() => {
     stopVoiceOut();
@@ -74,8 +79,20 @@ export function useTwiggy() {
     setError(null);
     setStatusState("idle");
     setStatusLabel("Ready");
-    apiFetch<{ model?: string; ollama?: { available?: boolean } }>("/api/v1/agent/health")
-      .then((h) => setProviderInfo({ model: h.model, ollama_available: h.ollama?.available }))
+    apiFetch<{
+      ai_provider?: string;
+      model?: string;
+      model_available?: boolean;
+      ollama?: { available?: boolean };
+    }>("/api/v1/agent/health")
+      .then((h) =>
+        setProviderInfo({
+          ai_provider: h.ai_provider,
+          model: h.model,
+          model_available: h.model_available,
+          ollama_available: h.ollama?.available,
+        })
+      )
       .catch(() => {});
   }, [token, stopVoiceOut]);
 

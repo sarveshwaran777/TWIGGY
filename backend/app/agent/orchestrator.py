@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import inspect
 import json
 import time
@@ -33,6 +34,7 @@ from app.agent.providers.base import (
     ProviderUnavailableError,
 )
 from app.agent.providers.fallback import LocalToolPlannerProvider
+from app.agent.providers.gemini import GeminiProvider
 from app.agent.providers.ollama import OllamaProvider, ollama_inference_slot
 from app.agent.providers.openai import OpenAIResponsesProvider
 from app.agent.providers.response_filter import SAFE_FILTER_FALLBACK, sanitize_customer_response
@@ -542,11 +544,21 @@ class TwiggyAgent:
         return (
             bool(agent_settings.PHASE_D_READ_ONLY_TOOLS_ENABLED)
             and self._custom_primary is None
-            and isinstance(primary, OllamaProvider)
+            and isinstance(primary, (OllamaProvider, GeminiProvider))
             and bool(auth_token)
         )
 
     def _get_phase_d_providers(self) -> tuple[ModelProvider, ModelProvider]:
+        if (
+            self._phase_d_chat_provider is None
+            and self._phase_d_tool_provider is None
+            and agent_settings.effective_ai_provider() == "gemini"
+        ):
+            chat_model = (agent_settings.GEMINI_MODEL or "gemini-3.1-flash-lite-preview").strip()
+            tool_model = (agent_settings.GEMINI_TOOL_MODEL or chat_model).strip()
+            chat_p = GeminiProvider(model=chat_model)
+            tool_p = chat_p if tool_model == chat_model else GeminiProvider(model=tool_model)
+            return chat_p, tool_p
         chat_p = self._phase_d_chat_provider or OllamaProvider(
             model=(agent_settings.OLLAMA_CHAT_MODEL or agent_settings.OLLAMA_MODEL).strip()
         )
@@ -554,6 +566,14 @@ class TwiggyAgent:
             model=agent_settings.OLLAMA_TOOL_MODEL.strip()
         )
         return chat_p, tool_p
+
+    @asynccontextmanager
+    async def _inference_slot_if_needed(self, provider: ModelProvider):
+        if isinstance(provider, OllamaProvider):
+            async with ollama_inference_slot():
+                yield
+        else:
+            yield
 
     @staticmethod
     async def _ensure_exclusive_residency(provider: ModelProvider) -> Dict[str, Any]:
@@ -748,9 +768,11 @@ class TwiggyAgent:
         if self._custom_primary is not None:
             return self._custom_primary, self._custom_fallback
 
-        pref = (agent_settings.AI_PROVIDER or agent_settings.TWIGGY_PROVIDER or "ollama").lower().strip()
-        if pref == "openai":
-            primary: ModelProvider = OpenAIResponsesProvider()
+        pref = agent_settings.effective_ai_provider()
+        if pref == "gemini":
+            primary: ModelProvider = GeminiProvider()
+        elif pref == "openai":
+            primary = OpenAIResponsesProvider()
         elif pref == "local":
             primary = self.local_planner
         else:
@@ -759,7 +781,9 @@ class TwiggyAgent:
         fallback: Optional[ModelProvider] = None
         if agent_settings.AI_FALLBACK_ENABLED:
             fb_pref = (agent_settings.TWIGGY_FALLBACK_PROVIDER or "openai").lower().strip()
-            if fb_pref == "openai" and agent_settings.OPENAI_API_KEY:
+            if fb_pref == "gemini" and agent_settings.GEMINI_API_KEY:
+                fallback = GeminiProvider()
+            elif fb_pref == "openai" and agent_settings.OPENAI_API_KEY:
                 fallback = OpenAIResponsesProvider()
             elif fb_pref == "local":
                 fallback = self.local_planner
@@ -1707,7 +1731,7 @@ class TwiggyAgent:
             usage: Dict[str, Any] = {}
             final_reply = stage["direct_reply"]
         else:
-            async with ollama_inference_slot():
+            async with self._inference_slot_if_needed(chat_p):
                 stage = await self._run_phase_d_stage_before_synthesis(
                     user=user,
                     ctx=ctx,
@@ -1892,7 +1916,8 @@ class TwiggyAgent:
                 final_reply = stage["direct_reply"]
                 yield ("token", {"delta": final_reply})
             else:
-                async with ollama_inference_slot():
+                chat_p_stream, _tp_stream = self._get_phase_d_providers()
+                async with self._inference_slot_if_needed(chat_p_stream):
                     stage, chat_provider, active_prov_name, active_model_name, filtered_reasoning, usage, emitted_chunks = (
                         await _exec_phase_d_stream_body()
                     )

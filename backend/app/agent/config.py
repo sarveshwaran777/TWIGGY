@@ -61,6 +61,9 @@ class TwiggyAgentSettings(BaseSettings):
     TWIGGY_OLLAMA_URL: str = ""
     TWIGGY_OPENAI_MODEL: str = "gpt-4o-mini"
     OPENAI_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.1-flash-lite-preview"
+    GEMINI_TOOL_MODEL: str = ""
     TWIGGY_MAX_TOOL_CALLS: int = 5
     TWIGGY_TIMEOUT: float = 0.0
     TWIGGY_HISTORY_LIMIT: int = 20
@@ -87,6 +90,17 @@ class TwiggyAgentSettings(BaseSettings):
         if not self.TWIGGY_FALLBACK_PROVIDER:
             self.TWIGGY_FALLBACK_PROVIDER = "openai" if self.AI_FALLBACK_ENABLED else "none"
         return self
+
+    def effective_ai_provider(self) -> str:
+        """Resolve runtime AI provider cleanly without disturbing explicit ollama test defaults."""
+        pref = (self.AI_PROVIDER or self.TWIGGY_PROVIDER or "ollama").lower().strip()
+        if pref == "auto":
+            if self.GEMINI_API_KEY.strip():
+                return "gemini"
+            if self.OPENAI_API_KEY.strip():
+                return "openai"
+            return "ollama"
+        return pref
 
 
 agent_settings = TwiggyAgentSettings()

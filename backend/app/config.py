@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.1-flash-lite-preview"
 
     SIMULATOR_ENABLED: bool = True
     SIMULATOR_TICK_SECONDS: float = 4.0

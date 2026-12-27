@@ -113,7 +113,9 @@ export function TwiggyAssistant({ compact = false }: { compact?: boolean }) {
       <AgentStatus
         state={activeVisualState}
         label={voiceIn.listening ? "Listening for speech..." : twiggy.statusLabel}
+        aiProvider={twiggy.providerInfo.ai_provider}
         modelName={twiggy.providerInfo.model}
+        modelAvailable={twiggy.providerInfo.model_available}
         ollamaOnline={twiggy.providerInfo.ollama_available}
       />
 
@@ -133,7 +135,7 @@ export function TwiggyAssistant({ compact = false }: { compact?: boolean }) {
           <TwiggyOrb state={activeVisualState} size="lg" onClick={toggleMic} />
           <div className="text-sm font-semibold">Ask Twiggy by voice or text</div>
           <p className="text-xs text-stone-500 max-w-md">
-            Powered by Qwen3/Ollama architecture with human-approved cart mutations, Allergy Shield, and live Tamil, Tanglish, Hindi & English support.
+            Powered by Gemini / Qwen3 AI architecture with human-approved cart mutations, Allergy Shield, and live Tamil, Tanglish, Hindi & English support.
           </p>
           <div className="flex flex-wrap justify-center gap-1.5 max-w-xl">
             {QUICK_MULTILINGUAL_PROMPTS.map((q) => (

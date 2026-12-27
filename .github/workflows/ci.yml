@@ -1,0 +1,72 @@
+name: Twiggy Genie CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend-and-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run Alembic offline PostgreSQL DDL & dry-run migrator checks
+        working-directory: backend
+        run: |
+          DATABASE_URL=postgresql+psycopg://twiggy:secret@localhost:5432/twiggy_genie alembic upgrade head --sql > /tmp/postgres_ddl.sql
+          alembic upgrade head
+          python -m app.seed.importer
+          cd .. && python scripts/migrate_sqlite_to_postgres.py --dry-run --target-url "postgresql+psycopg://twiggy:secret@localhost:5432/twiggy_genie"
+      - name: Run backend Pytest suite
+        working-directory: backend
+        run: pytest -p no:cacheprovider -v --tb=short
+      - name: Verify backup/restore & 40-intent evaluation, 12 adversarial checks, and 6 demos
+        run: |
+          python scripts/backup_db.py
+          python eval/run_eval.py
+          python eval/adversarial_suite.py
+          python eval/run_demos.py
+
+  mcp-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install backend runtime for MCP E2E tests
+        run: pip install -r backend/requirements.txt
+      - name: Seed database
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          python -m app.seed.importer
+      - name: Install, build, and test MCP server
+        working-directory: mcp-server
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install, test, and build Next.js app
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build

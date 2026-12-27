@@ -1,0 +1,57 @@
+{
+  "mode": "live_multi_process_http_loopback",
+  "endpoints": {
+    "api_url": "http://127.0.0.1:52779",
+    "mcp_url": "http://127.0.0.1:52780/mcp",
+    "web_url": "http://127.0.0.1:52781",
+    "redis_resp_url": "redis://127.0.0.1:52782/0"
+  },
+  "total_checks": 10,
+  "passed": 10,
+  "checks": [
+    {
+      "flow": "authentication_register_login_refresh",
+      "passed": true
+    },
+    {
+      "flow": "restaurant_search_menu_redis_cache",
+      "passed": true,
+      "cache_hits": 3
+    },
+    {
+      "flow": "allergy_shield_and_diet_blocks",
+      "passed": true
+    },
+    {
+      "flow": "genie_multi_turn_chat",
+      "passed": true,
+      "recs": 6
+    },
+    {
+      "flow": "checkout_payment_webhook_refund",
+      "passed": true
+    },
+    {
+      "flow": "failed_payment_and_order_recovery",
+      "passed": true
+    },
+    {
+      "flow": "group_ordering_privacy_and_conflicts",
+      "passed": true
+    },
+    {
+      "flow": "mcp_streamable_http_and_cart_sync",
+      "passed": true,
+      "tools_count": 8
+    },
+    {
+      "flow": "redis_unavailable_graceful_fallback",
+      "passed": true
+    },
+    {
+      "flow": "nextjs_live_http_routes",
+      "passed": true,
+      "routes_checked": 9
+    }
+  ]
+}

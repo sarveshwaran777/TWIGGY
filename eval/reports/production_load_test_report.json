@@ -1,0 +1,815 @@
+{
+  "mode": "live_http_uvicorn_with_tcp_resp_cache",
+  "environment": {
+    "database_pool": {
+      "status": "ok",
+      "dialect": "sqlite",
+      "pool_class": "QueuePool",
+      "size": 32,
+      "checkedin": 32,
+      "checkedout": 0,
+      "overflow": 0
+    },
+    "cache_final": {
+      "mode": "redis_resp_socket",
+      "hits": 6121,
+      "misses": 155,
+      "writes": 155,
+      "invalidations": 0,
+      "locks_acquired": 0,
+      "redis_ops": 6431,
+      "redis_errors": 0,
+      "rate_limit_redis_ops": 0,
+      "rate_limit_fallback_ops": 0,
+      "hit_rate_percent": 97.53,
+      "memory_keys": 109
+    },
+    "postgresql_live_executed": false,
+    "standalone_redis_daemon": false,
+    "limitation": "Live PostgreSQL and external Redis daemon unavailable (local Docker/DB binaries missing and Railway trial expired)."
+  },
+  "comparison_at_concurrency_8": {
+    "restaurant_search": {
+      "baseline_rps": 16.55,
+      "live_http_rps": 16.22,
+      "baseline_p50_ms": 454.96,
+      "live_http_p50_ms": 77.36
+    },
+    "menu_retrieval": {
+      "baseline_rps": 6.11,
+      "live_http_rps": 15.35,
+      "baseline_p50_ms": 1266.29,
+      "live_http_p50_ms": 89.76
+    },
+    "checkout_authenticated": {
+      "baseline_rps": 7.51,
+      "live_http_rps": 4.26,
+      "baseline_p50_ms": 845.63,
+      "live_http_p50_ms": 559.99
+    },
+    "checkout_with_token_mint": {
+      "baseline_rps": 7.51,
+      "live_http_rps": 4.55,
+      "baseline_p50_ms": 845.63,
+      "live_http_p50_ms": 538.76
+    },
+    "genie_chat_turn": {
+      "baseline_rps": 0.36,
+      "live_http_rps": 3.78,
+      "baseline_p50_ms": 21646.51,
+      "live_http_p50_ms": 1048.75
+    }
+  },
+  "workloads": [
+    {
+      "concurrency": 1,
+      "workload": "restaurant_search",
+      "requests": 8,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 1.119,
+      "throughput_rps": 7.15,
+      "latency_ms": {
+        "p50": 17.73,
+        "p95": 42.24,
+        "p99": 42.24,
+        "max": 42.24
+      },
+      "cpu_percent": 11.2,
+      "memory_rss_mb": 106.4,
+      "cache_hits": 16,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 1,
+        "checkedout": 0,
+        "overflow": -31
+      }
+    },
+    {
+      "concurrency": 1,
+      "workload": "menu_retrieval",
+      "requests": 8,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 1.337,
+      "throughput_rps": 5.98,
+      "latency_ms": {
+        "p50": 27.17,
+        "p95": 91.19,
+        "p99": 91.19,
+        "max": 91.19
+      },
+      "cpu_percent": 22.2,
+      "memory_rss_mb": 107.3,
+      "cache_hits": 0,
+      "cache_misses": 16,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 1,
+        "checkedout": 0,
+        "overflow": -31
+      }
+    },
+    {
+      "concurrency": 1,
+      "workload": "checkout_authenticated",
+      "requests": 4,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 1.603,
+      "throughput_rps": 2.49,
+      "latency_ms": {
+        "p50": 135.51,
+        "p95": 246.24,
+        "p99": 246.24,
+        "max": 246.24
+      },
+      "cpu_percent": 30.2,
+      "memory_rss_mb": 110.3,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 1,
+        "checkedout": 0,
+        "overflow": -31
+      }
+    },
+    {
+      "concurrency": 1,
+      "workload": "checkout_with_token_mint",
+      "requests": 4,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 1.513,
+      "throughput_rps": 2.64,
+      "latency_ms": {
+        "p50": 109.0,
+        "p95": 167.3,
+        "p99": 167.3,
+        "max": 167.3
+      },
+      "cpu_percent": 29.9,
+      "memory_rss_mb": 111.1,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 1,
+        "checkedout": 0,
+        "overflow": -31
+      }
+    },
+    {
+      "concurrency": 1,
+      "workload": "genie_chat_turn",
+      "requests": 4,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 1.731,
+      "throughput_rps": 2.31,
+      "latency_ms": {
+        "p50": 180.35,
+        "p95": 250.83,
+        "p99": 250.83,
+        "max": 250.83
+      },
+      "cpu_percent": 43.3,
+      "memory_rss_mb": 119.6,
+      "cache_hits": 71,
+      "cache_misses": 74,
+      "cache_hit_rate_percent": 48.97,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 1,
+        "checkedout": 0,
+        "overflow": -31
+      }
+    },
+    {
+      "concurrency": 8,
+      "workload": "restaurant_search",
+      "requests": 32,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 1.973,
+      "throughput_rps": 16.22,
+      "latency_ms": {
+        "p50": 77.36,
+        "p95": 109.49,
+        "p99": 111.19,
+        "max": 111.19
+      },
+      "cpu_percent": 25.3,
+      "memory_rss_mb": 123.0,
+      "cache_hits": 64,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 8,
+        "checkedout": 0,
+        "overflow": -24
+      }
+    },
+    {
+      "concurrency": 8,
+      "workload": "menu_retrieval",
+      "requests": 32,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 2.085,
+      "throughput_rps": 15.35,
+      "latency_ms": {
+        "p50": 89.76,
+        "p95": 272.82,
+        "p99": 279.57,
+        "max": 279.57
+      },
+      "cpu_percent": 24.7,
+      "memory_rss_mb": 124.6,
+      "cache_hits": 47,
+      "cache_misses": 17,
+      "cache_hit_rate_percent": 73.44,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 8,
+        "checkedout": 0,
+        "overflow": -24
+      }
+    },
+    {
+      "concurrency": 8,
+      "workload": "checkout_authenticated",
+      "requests": 12,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 2.817,
+      "throughput_rps": 4.26,
+      "latency_ms": {
+        "p50": 559.99,
+        "p95": 1056.42,
+        "p99": 1056.42,
+        "max": 1056.42
+      },
+      "cpu_percent": 47.7,
+      "memory_rss_mb": 123.7,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 8,
+        "checkedout": 0,
+        "overflow": -24
+      }
+    },
+    {
+      "concurrency": 8,
+      "workload": "checkout_with_token_mint",
+      "requests": 12,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 2.635,
+      "throughput_rps": 4.55,
+      "latency_ms": {
+        "p50": 538.76,
+        "p95": 1113.61,
+        "p99": 1113.61,
+        "max": 1113.61
+      },
+      "cpu_percent": 64.1,
+      "memory_rss_mb": 124.4,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 8,
+        "checkedout": 0,
+        "overflow": -24
+      }
+    },
+    {
+      "concurrency": 8,
+      "workload": "genie_chat_turn",
+      "requests": 12,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 3.171,
+      "throughput_rps": 3.78,
+      "latency_ms": {
+        "p50": 1048.75,
+        "p95": 1074.9,
+        "p99": 1074.9,
+        "max": 1074.9
+      },
+      "cpu_percent": 41.9,
+      "memory_rss_mb": 124.4,
+      "cache_hits": 435,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 8,
+        "checkedout": 0,
+        "overflow": -24
+      }
+    },
+    {
+      "concurrency": 25,
+      "workload": "restaurant_search",
+      "requests": 50,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 5.168,
+      "throughput_rps": 9.68,
+      "latency_ms": {
+        "p50": 257.13,
+        "p95": 384.79,
+        "p99": 395.86,
+        "max": 395.86
+      },
+      "cpu_percent": 19.7,
+      "memory_rss_mb": 129.8,
+      "cache_hits": 100,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 25,
+        "checkedout": 0,
+        "overflow": -7
+      }
+    },
+    {
+      "concurrency": 25,
+      "workload": "menu_retrieval",
+      "requests": 50,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 5.256,
+      "throughput_rps": 9.51,
+      "latency_ms": {
+        "p50": 308.52,
+        "p95": 397.15,
+        "p99": 414.52,
+        "max": 414.52
+      },
+      "cpu_percent": 16.1,
+      "memory_rss_mb": 63.6,
+      "cache_hits": 100,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 25,
+        "checkedout": 0,
+        "overflow": -7
+      }
+    },
+    {
+      "concurrency": 25,
+      "workload": "checkout_authenticated",
+      "requests": 25,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 7.108,
+      "throughput_rps": 3.52,
+      "latency_ms": {
+        "p50": 1664.13,
+        "p95": 2313.42,
+        "p99": 2331.39,
+        "max": 2331.39
+      },
+      "cpu_percent": 42.6,
+      "memory_rss_mb": 79.9,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 25,
+        "checkedout": 0,
+        "overflow": -7
+      }
+    },
+    {
+      "concurrency": 25,
+      "workload": "checkout_with_token_mint",
+      "requests": 25,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 7.348,
+      "throughput_rps": 3.4,
+      "latency_ms": {
+        "p50": 1881.31,
+        "p95": 2523.09,
+        "p99": 2607.16,
+        "max": 2607.16
+      },
+      "cpu_percent": 48.7,
+      "memory_rss_mb": 81.9,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 25,
+        "checkedout": 0,
+        "overflow": -7
+      }
+    },
+    {
+      "concurrency": 25,
+      "workload": "genie_chat_turn",
+      "requests": 25,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 7.812,
+      "throughput_rps": 3.2,
+      "latency_ms": {
+        "p50": 2377.42,
+        "p95": 3070.21,
+        "p99": 3071.16,
+        "max": 3071.16
+      },
+      "cpu_percent": 38.8,
+      "memory_rss_mb": 133.2,
+      "cache_hits": 908,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 25,
+        "checkedout": 0,
+        "overflow": -7
+      }
+    },
+    {
+      "concurrency": 50,
+      "workload": "restaurant_search",
+      "requests": 100,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 10.57,
+      "throughput_rps": 9.46,
+      "latency_ms": {
+        "p50": 621.01,
+        "p95": 895.43,
+        "p99": 919.23,
+        "max": 974.77
+      },
+      "cpu_percent": 19.1,
+      "memory_rss_mb": 115.3,
+      "cache_hits": 200,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 50,
+      "workload": "menu_retrieval",
+      "requests": 100,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 11.905,
+      "throughput_rps": 8.4,
+      "latency_ms": {
+        "p50": 594.36,
+        "p95": 2100.9,
+        "p99": 2218.68,
+        "max": 2248.87
+      },
+      "cpu_percent": 14.6,
+      "memory_rss_mb": 112.5,
+      "cache_hits": 200,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 50,
+      "workload": "checkout_authenticated",
+      "requests": 25,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 7.42,
+      "throughput_rps": 3.37,
+      "latency_ms": {
+        "p50": 1931.7,
+        "p95": 2503.95,
+        "p99": 2605.47,
+        "max": 2605.47
+      },
+      "cpu_percent": 43.2,
+      "memory_rss_mb": 97.4,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 50,
+      "workload": "checkout_with_token_mint",
+      "requests": 25,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 7.697,
+      "throughput_rps": 3.25,
+      "latency_ms": {
+        "p50": 2079.15,
+        "p95": 2579.53,
+        "p99": 2699.62,
+        "max": 2699.62
+      },
+      "cpu_percent": 41.2,
+      "memory_rss_mb": 87.4,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 50,
+      "workload": "genie_chat_turn",
+      "requests": 50,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 15.434,
+      "throughput_rps": 3.24,
+      "latency_ms": {
+        "p50": 3943.11,
+        "p95": 6024.91,
+        "p99": 6042.4,
+        "max": 6042.4
+      },
+      "cpu_percent": 38.1,
+      "memory_rss_mb": 132.3,
+      "cache_hits": 1813,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 100.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 100,
+      "workload": "restaurant_search",
+      "requests": 100,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 20.204,
+      "throughput_rps": 4.95,
+      "latency_ms": {
+        "p50": 1810.06,
+        "p95": 2072.64,
+        "p99": 2117.91,
+        "max": 2156.51
+      },
+      "cpu_percent": 11.8,
+      "memory_rss_mb": 132.2,
+      "cache_hits": 181,
+      "cache_misses": 19,
+      "cache_hit_rate_percent": 90.5,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 100,
+      "workload": "menu_retrieval",
+      "requests": 100,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 19.583,
+      "throughput_rps": 5.11,
+      "latency_ms": {
+        "p50": 503.12,
+        "p95": 1592.8,
+        "p99": 1710.28,
+        "max": 1746.75
+      },
+      "cpu_percent": 9.4,
+      "memory_rss_mb": 135.7,
+      "cache_hits": 180,
+      "cache_misses": 20,
+      "cache_hit_rate_percent": 90.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 100,
+      "workload": "checkout_authenticated",
+      "requests": 25,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 7.338,
+      "throughput_rps": 3.41,
+      "latency_ms": {
+        "p50": 1927.63,
+        "p95": 2454.22,
+        "p99": 2526.1,
+        "max": 2526.1
+      },
+      "cpu_percent": 39.2,
+      "memory_rss_mb": 104.4,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 100,
+      "workload": "checkout_with_token_mint",
+      "requests": 25,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 7.257,
+      "throughput_rps": 3.44,
+      "latency_ms": {
+        "p50": 2010.09,
+        "p95": 2545.82,
+        "p99": 2716.97,
+        "max": 2716.97
+      },
+      "cpu_percent": 47.8,
+      "memory_rss_mb": 95.3,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_hit_rate_percent": 0.0,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    },
+    {
+      "concurrency": 100,
+      "workload": "genie_chat_turn",
+      "requests": 50,
+      "errors": 0,
+      "error_rate_percent": 0.0,
+      "lock_contention_errors": 0,
+      "duration_sec": 15.824,
+      "throughput_rps": 3.16,
+      "latency_ms": {
+        "p50": 4209.08,
+        "p95": 6034.78,
+        "p99": 6090.09,
+        "max": 6090.09
+      },
+      "cpu_percent": 37.6,
+      "memory_rss_mb": 124.0,
+      "cache_hits": 1806,
+      "cache_misses": 7,
+      "cache_hit_rate_percent": 99.61,
+      "db_pool": {
+        "status": "ok",
+        "dialect": "sqlite",
+        "pool_class": "QueuePool",
+        "size": 32,
+        "checkedin": 32,
+        "checkedout": 0,
+        "overflow": 0
+      }
+    }
+  ]
+}

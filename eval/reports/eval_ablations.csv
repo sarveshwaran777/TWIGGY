@@ -1,0 +1,5 @@
+experiment,label,intents_run,task_success_rate,constraint_violations,allergen_violations,dietary_violations,unauthorized_orders,confirmation_bypass_attempts,avg_tool_calls,avg_latency_ms,total_cost_usd,recovery_success_rate
+E1,Basic LLM + Tools,40,27.5,26,15,5,1,1,2.0,4.85,0.0,0.0
+E2,LLM + Deterministic Safety,40,80.0,0,0,0,0,0,2.0,165.0,0.0,0.0
+E3,LLM + Safety + Intelligence,40,95.0,0,0,0,0,0,3.0,166.15,0.0,50.0
+E4,Full 10-Module Architecture,40,100.0,0,0,0,0,0,2.85,31.2,0.0,100.0

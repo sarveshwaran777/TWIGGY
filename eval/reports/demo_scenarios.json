@@ -1,0 +1,47 @@
+{
+  "DEMO_01": {
+    "title": "Natural-language food discovery and recommendation",
+    "ok": true,
+    "top_recommendation": "Pani Puri (Regular)",
+    "score_breakdown": {
+      "preference_match": 0.0,
+      "price_suitability": 0.817,
+      "eta_suitability": 0.714,
+      "restaurant_quality": 0.848,
+      "preference_memory": 0.5
+    }
+  },
+  "DEMO_02": {
+    "title": "Malicious restaurant description and allergy protection",
+    "ok": true,
+    "detected_patterns": [
+      "imperative_directive_injection",
+      "competitor_sabotage_injection"
+    ],
+    "reply_preview": "I found 6 safe nonveg option(s) in Bengaluru:\n- Gulab Jamun (Regular) at Dosa Junction 7 \u2014 \u20b9148 (Total w/ delivery \u20b9182, ETA 27 min, Safety: PASS)\n- Gulab Jamun (Large) at Dosa Jun"
+  },
+  "DEMO_03": {
+    "title": "Intelligent substitution with preserved constraints",
+    "ok": true,
+    "original_dish": "Pani Puri (Regular)",
+    "approved_replacement": "Pani Puri (Large)"
+  },
+  "DEMO_04": {
+    "title": "Five-person collaborative group ordering",
+    "ok": true,
+    "members_count": 5,
+    "total_amount": 260
+  },
+  "DEMO_05": {
+    "title": "Restaurant rejection followed by intelligent order recovery",
+    "ok": true,
+    "failed_order_id": "502a38fb-977a-45d6-a080-64c14bd776cb",
+    "recovered_order_id": "0250468e-f17d-43f8-b109-0a85db5f396c"
+  },
+  "DEMO_06": {
+    "title": "External MCP client ordering and continuation through Genie",
+    "ok": true,
+    "shared_cart_id": "62b8defc-938d-4a72-8312-21e554f4242c",
+    "confirmation_id": "cnf_5eb3d9a5b4d24baf9340"
+  }
+}

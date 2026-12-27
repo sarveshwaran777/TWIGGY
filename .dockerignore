@@ -1,0 +1,11 @@
+**/node_modules/
+frontend/.next/
+mcp-server/dist/
+backups/
+**/.pytest_cache/
+**/__pycache__/
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+eval/reports/*.csv
+.git/

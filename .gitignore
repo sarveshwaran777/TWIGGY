@@ -1,0 +1,27 @@
+# Secrets & Local Env
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+backups/
+
+# Node / TypeScript / Next.js
+node_modules/
+mcp-server/dist/
+frontend/.next/
+frontend/out/
+*.tsbuildinfo
+
+# OS
+.DS_Store
+Thumbs.db

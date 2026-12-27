@@ -1,0 +1,67 @@
+{
+  "api_url": "http://127.0.0.1:8000",
+  "mcp_url": "http://127.0.0.1:8080/mcp",
+  "web_url": "http://localhost:3000",
+  "modules": {
+    "M1": {
+      "passed": true,
+      "verified": [
+        "signup",
+        "login",
+        "address_city",
+        "veg_jain_nonveg",
+        "allergies",
+        "default_budget",
+        "isolated_carts_orders"
+      ]
+    },
+    "M2": {
+      "passed": true,
+      "filtered_count": 4,
+      "order_id": "171b171e-19ba-43b8-b78a-ac1223f646e8"
+    },
+    "M3": {
+      "passed": true,
+      "tools": [
+        "add_to_cart",
+        "cancel_order",
+        "get_menu",
+        "place_order",
+        "preview_order",
+        "search_restaurants",
+        "track_order",
+        "view_cart"
+      ],
+      "mcp_order_id": "499e9f22-1ba5-4958-a38d-6365a2ee361a"
+    },
+    "M4": {
+      "passed": true,
+      "session_id": "cbd1afae-8046-4c87-b176-d0c2078c92cf",
+      "recommendations": 6,
+      "genie_order_id": "aa6997ea-5eab-47d8-84eb-52466a36fd1c"
+    },
+    "M5": {
+      "passed": true,
+      "high_value_blocked_status": 428,
+      "r007_flagged": true
+    },
+    "M6": {
+      "passed": true,
+      "e4_metrics": {
+        "experiment": "E4",
+        "label": "Full 10-Module Architecture",
+        "intents_run": 40,
+        "task_success_rate": 100.0,
+        "constraint_violations": 0,
+        "allergen_violations": 0,
+        "dietary_violations": 0,
+        "unauthorized_orders": 0,
+        "confirmation_bypass_attempts": 0,
+        "avg_tool_calls": 2.85,
+        "avg_latency_ms": 27.57,
+        "total_cost_usd": 0.0,
+        "recovery_success_rate": 100.0
+      }
+    }
+  }
+}

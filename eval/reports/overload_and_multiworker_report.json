@@ -1,0 +1,24 @@
+{
+  "multiworker_c100_and_rate_limit": {
+    "workers": 2,
+    "cache_mode": "redis_resp_socket",
+    "rate_limit_redis_ops": 55,
+    "x_ratelimit_remaining_after_100": "19",
+    "c100_search_requests": 100,
+    "c100_duration_sec": 0.73,
+    "c100_status_200": 100,
+    "c100_status_429": 0,
+    "c100_status_5xx": 0,
+    "rate_limit_exceed_status_429": 121,
+    "passed": true
+  },
+  "graceful_backpressure_503": {
+    "max_in_flight_limit": 4,
+    "concurrent_requests": 36,
+    "status_200": 4,
+    "graceful_503_with_retry_after": 32,
+    "unhandled_500": 0,
+    "health_live_during_load": 200,
+    "passed": true
+  }
+}

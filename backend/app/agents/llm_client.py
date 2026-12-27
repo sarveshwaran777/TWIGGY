@@ -79,8 +79,12 @@ class LLMClient:
 
                 if provider == "gemini":
                     from google import genai
+                    from google.genai import types
 
-                    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+                    client = genai.Client(
+                        api_key=settings.GEMINI_API_KEY,
+                        http_options=types.HttpOptions(api_version="v1beta"),
+                    )
                     resp = client.models.generate_content(
                         model=settings.GEMINI_MODEL,
                         contents=f"{system_prompt}\n\n{user_prompt}",

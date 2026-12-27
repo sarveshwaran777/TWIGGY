@@ -61,7 +61,7 @@ class GeminiProvider:
             return cached
         client = genai.Client(
             api_key=self.api_key,
-            http_options=types.HttpOptions(timeout=max(1000, int(timeout_ms))),
+            http_options=types.HttpOptions(timeout=max(1000, int(timeout_ms)), api_version="v1beta"),
         )
         self._client_cache[timeout_ms] = client
         return client

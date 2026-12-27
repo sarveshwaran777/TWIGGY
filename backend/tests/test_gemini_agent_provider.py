@@ -71,6 +71,10 @@ def test_agent_config_effective_provider_auto_and_explicit():
     s_explicit = TwiggyAgentSettings(AI_PROVIDER="gemini", GEMINI_API_KEY="")
     assert s_explicit.effective_ai_provider() == "gemini"
 
+    p = GeminiProvider(model="gemini-3.1-flash-lite-preview", api_key="AQ.TestClientVersionCheck1")
+    client_v1beta = p._get_client(timeout_ms=5000)
+    assert client_v1beta._api_client._http_options.api_version == "v1beta"
+
 
 @pytest.mark.anyio
 async def test_gemini_provider_fail_closed_and_thought_signature_roundtrip():

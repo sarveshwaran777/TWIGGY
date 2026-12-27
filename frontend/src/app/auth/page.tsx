@@ -344,10 +344,10 @@ export default function AuthPage() {
             <button
               type="submit"
               disabled={busy}
-              className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition"
+              className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-60 text-white text-sm font-semibold transition"
             >
               {busy
-                ? "Processing..."
+                ? "Connecting to backend (may take ~30s if waking)..."
                 : mode === "login"
                 ? "Sign In"
                 : mode === "register"

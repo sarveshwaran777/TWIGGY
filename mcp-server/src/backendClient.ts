@@ -29,7 +29,8 @@ export class BackendClient {
   private readonly defaultTimeoutMs: number;
 
   constructor(baseUrl?: string, timeoutMs?: number) {
-    this.baseUrl = (baseUrl || process.env.BACKEND_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+    const raw = (baseUrl || process.env.BACKEND_URL || "http://127.0.0.1:8000").trim().replace(/\/+$/, "");
+    this.baseUrl = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
     this.defaultTimeoutMs = timeoutMs ?? Number(process.env.BACKEND_TIMEOUT_MS || 8000);
   }
 

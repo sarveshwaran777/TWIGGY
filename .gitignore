@@ -21,6 +21,7 @@ mcp-server/dist/
 frontend/.next/
 frontend/out/
 *.tsbuildinfo
+.netlify/
 
 # OS
 .DS_Store

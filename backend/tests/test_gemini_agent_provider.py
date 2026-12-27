@@ -357,3 +357,79 @@ def test_agent_gemini_without_key_fails_closed_503(client: TestClient, monkeypat
     )
     assert resp.status_code == 503
     assert "gemini_api_key" in resp.json()["detail"].lower()
+
+
+@pytest.mark.anyio
+async def test_deployment_loopback_guard_remote_ollama_auth_and_startup_health(monkeypatch: pytest.MonkeyPatch):
+    from app.agent.health import collect_agent_health, run_startup_ai_health_check
+    from app.agent.providers.ollama import OllamaProvider
+    from app.agent.providers.openai import OpenAIResponsesProvider
+
+    local_cfg = TwiggyAgentSettings(AI_PROVIDER="ollama", OLLAMA_BASE_URL="http://127.0.0.1:11434")
+    assert local_cfg.is_ollama_loopback() is True
+    assert local_cfg.is_production_ollama_loopback("development") is False
+    assert local_cfg.is_production_ollama_loopback("production") is True
+
+    remote_cfg = TwiggyAgentSettings(AI_PROVIDER="ollama", OLLAMA_BASE_URL="https://ollama.internal.example.com")
+    assert remote_cfg.is_ollama_loopback() is False
+    assert remote_cfg.is_production_ollama_loopback("production") is False
+
+    rem_provider = OllamaProvider(base_url="https://ollama.internal.example.com", api_key="ollama-bearer-xyz")
+    assert rem_provider._auth_headers() == {"Authorization": "Bearer ollama-bearer-xyz"}
+    loc_provider = OllamaProvider(base_url="http://127.0.0.1:11434", api_key="")
+    assert loc_provider._auth_headers() == {}
+
+    openai_unconf = OpenAIResponsesProvider(api_key="")
+    ohc = await openai_unconf.check_health()
+    assert ohc["configured"] is False and ohc["model_available"] is False
+
+    monkeypatch.setattr(agent_settings, "AI_PROVIDER", "ollama")
+    monkeypatch.setattr(agent_settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+
+    async def _down_health(self):
+        return {"ollama_available": False, "model_available": False, "latency_ms": 2.0}
+
+    monkeypatch.setattr(OllamaProvider, "check_health", _down_health)
+    startup_report = await run_startup_ai_health_check(app_env="production")
+    assert startup_report["status"] == "degraded"
+    assert startup_report["misconfigured_loopback"] is True
+
+    hc = await collect_agent_health(include_mcp=False, app_env="production")
+    assert hc["misconfigured_loopback"] is True
+    assert "loopback" in hc["config_warning"].lower()
+
+
+def test_app_health_and_loopback_chat_503_in_production(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    from app.agent.providers.ollama import OllamaProvider
+
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert "ai_provider" in body
+    assert "ai_startup" in body
+
+    ready = client.get("/api/health/ready")
+    assert ready.status_code == 200
+    assert ready.json()["status"] == "ready"
+    assert "ai_status" in ready.json()
+
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    monkeypatch.setattr(agent_settings, "AI_PROVIDER", "ollama")
+    monkeypatch.setattr(agent_settings, "OLLAMA_BASE_URL", "http://localhost:11434")
+    monkeypatch.setattr(agent_settings, "AI_FALLBACK_ENABLED", False)
+    monkeypatch.setattr(twiggy_agent, "_phase_d_chat_provider", None)
+    monkeypatch.setattr(twiggy_agent, "_phase_d_tool_provider", None)
+    monkeypatch.setattr(twiggy_agent, "_phase_d_force", False)
+
+    async def _conn_fail(self, *args, **kwargs):
+        raise ProviderUnavailableError("Ollama service unavailable: ConnectError")
+
+    monkeypatch.setattr(OllamaProvider, "generate", _conn_fail)
+    headers = _register_and_auth(client, "loopback_prod@twiggy.test")
+    chat = client.post(
+        "/api/v1/agent/chat",
+        headers=headers,
+        json={"message": "Find veg restaurants in Bengaluru", "stream": False},
+    )
+    assert chat.status_code == 503
+    assert "loopback" in chat.json()["detail"].lower()

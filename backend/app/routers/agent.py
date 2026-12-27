@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.agent.config import agent_settings
+from app.agent.health import collect_agent_health
 from app.agent.mcp_client import McpAuthError, McpClientError, McpUnavailableError, mcp_client
 from app.agent.memory import (
     delete_user_food_preferences,
@@ -27,6 +28,7 @@ from app.agent.providers.base import (
 )
 from app.agent.providers.gemini import GeminiProvider
 from app.agent.providers.ollama import OllamaProvider
+from app.config import settings
 from app.agent.schemas import (
     AgentActionDecisionResponse,
     AgentChatRequest,
@@ -52,104 +54,15 @@ router = APIRouter(prefix="/agent", tags=["twiggy-ai-agent"])
 @router.get("/health")
 async def agent_health() -> dict:
     """Report provider readiness without exposing internal service URLs, secrets, or local model inventories."""
-    effective_provider = agent_settings.effective_ai_provider()
-    mcp_hc = await mcp_client.check_health()
-    mcp_block = {
-        "available": mcp_hc["available"],
-        "read_only_tools": (
-            ["search_restaurants", "get_menu", "view_cart"]
-            if agent_settings.PHASE_D_READ_ONLY_TOOLS_ENABLED and agent_settings.PHASE_E_CONTROLLED_CART_ENABLED
-            else (["search_restaurants", "get_menu"] if agent_settings.PHASE_D_READ_ONLY_TOOLS_ENABLED else [])
-        ),
-        "controlled_cart_tools": (
-            ["propose_cart_change"] if agent_settings.PHASE_E_CONTROLLED_CART_ENABLED else []
-        ),
-        "latency_ms": mcp_hc["latency_ms"],
-    }
-
-    if effective_provider == "gemini":
-        chat_model = (agent_settings.GEMINI_MODEL or "gemini-3.1-flash-lite-preview").strip()
-        tool_model = (agent_settings.GEMINI_TOOL_MODEL or chat_model).strip()
-        gemini = GeminiProvider(model=chat_model)
-        ghc = await gemini.check_health()
-        tool_hc = ghc if tool_model == chat_model else await GeminiProvider(model=tool_model).check_health()
-        return {
-            "status": "ok" if ghc["gemini_available"] and ghc["model_available"] else "degraded",
-            "ai_provider": "gemini",
-            "model": chat_model,
-            "model_name": chat_model,
-            "chat_model": chat_model,
-            "tool_model": tool_model,
-            "phase_c_tools_enabled": agent_settings.PHASE_C_TOOLS_ENABLED,
-            "phase_d_read_only_tools_enabled": agent_settings.PHASE_D_READ_ONLY_TOOLS_ENABLED,
-            "phase_d1_fast_path_enabled": agent_settings.PHASE_D1_FAST_PATH_ENABLED,
-            "phase_d2_hardening_enabled": agent_settings.PHASE_D2_HARDENING_ENABLED,
-            "phase_e_controlled_cart_enabled": agent_settings.PHASE_E_CONTROLLED_CART_ENABLED,
-            "ollama_available": False,
-            "gemini_available": ghc["gemini_available"],
-            "model_available": ghc["model_available"],
-            "chat_model_available": ghc["model_available"],
-            "tool_model_available": tool_hc["model_available"],
-            "mcp_available": mcp_hc["available"],
-            "fallback_enabled": agent_settings.AI_FALLBACK_ENABLED,
-            "think_enabled": False,
-            "gemini": {
-                "available": ghc["gemini_available"],
-                "configured": ghc.get("configured", False),
-                "model_available": ghc["model_available"],
-                "latency_ms": ghc["latency_ms"],
-            },
-            "ollama": {
-                "available": False,
-                "model_available": False,
-                "chat_model_available": False,
-                "tool_model_available": False,
-                "latency_ms": 0.0,
-            },
-            "mcp": mcp_block,
-        }
-
-    ollama = OllamaProvider()
-    hc = await ollama.check_health()
-    chat_model = (agent_settings.OLLAMA_CHAT_MODEL or agent_settings.OLLAMA_MODEL).strip()
-    tool_model = (agent_settings.OLLAMA_TOOL_MODEL or agent_settings.OLLAMA_MODEL).strip()
-    chat_hc = hc if chat_model == agent_settings.OLLAMA_MODEL else await OllamaProvider(model=chat_model).check_health()
-    tool_hc = hc if tool_model == agent_settings.OLLAMA_MODEL else (
-        chat_hc if tool_model == chat_model else await OllamaProvider(model=tool_model).check_health()
-    )
-    return {
-        "status": "ok" if hc["ollama_available"] and chat_hc["model_available"] else "degraded",
-        "ai_provider": agent_settings.AI_PROVIDER,
-        "model": agent_settings.OLLAMA_MODEL,
-        "model_name": agent_settings.OLLAMA_MODEL,
-        "chat_model": chat_model,
-        "tool_model": tool_model,
-        "phase_c_tools_enabled": agent_settings.PHASE_C_TOOLS_ENABLED,
-        "phase_d_read_only_tools_enabled": agent_settings.PHASE_D_READ_ONLY_TOOLS_ENABLED,
-        "phase_d1_fast_path_enabled": agent_settings.PHASE_D1_FAST_PATH_ENABLED,
-        "phase_d2_hardening_enabled": agent_settings.PHASE_D2_HARDENING_ENABLED,
-        "phase_e_controlled_cart_enabled": agent_settings.PHASE_E_CONTROLLED_CART_ENABLED,
-        "ollama_available": hc["ollama_available"],
-        "model_available": hc["model_available"],
-        "chat_model_available": chat_hc["model_available"],
-        "tool_model_available": tool_hc["model_available"],
-        "mcp_available": mcp_hc["available"],
-        "fallback_enabled": agent_settings.AI_FALLBACK_ENABLED,
-        "think_enabled": agent_settings.OLLAMA_THINK,
-        "ollama": {
-            "available": hc["ollama_available"],
-            "model_available": hc["model_available"],
-            "chat_model_available": chat_hc["model_available"],
-            "tool_model_available": tool_hc["model_available"],
-            "latency_ms": hc["latency_ms"],
-        },
-        "mcp": mcp_block,
-    }
+    return await collect_agent_health(include_mcp=True)
 
 
 def _sanitize_error_detail(exc: Exception) -> str:
     msg = re.sub(r"https?://[^\s'\"]+", "[internal-service-endpoint]", str(exc))
+    msg = re.sub(r"(?:AQ\.[A-Za-z0-9._-]{8,}|AIza[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{8,})", "[REDACTED]", msg)
     msg = msg.replace("11434", "[port]").replace("8080", "[port]")
+    if agent_settings.is_production_ollama_loopback(settings.APP_ENV):
+        msg = f"{msg} (Production server cannot reach local Ollama on loopback; configure a remote OLLAMA_BASE_URL or AI_PROVIDER=gemini)"
     return msg
 
 

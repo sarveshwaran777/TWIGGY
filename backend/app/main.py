@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
+from app.agent.config import agent_settings
+from app.agent.health import run_startup_ai_health_check
 from app.cache import cache_bus
 from app.config import settings
 from app.core.middleware import ProductionSecurityAndObservabilityMiddleware
@@ -34,6 +36,7 @@ async def lifespan(_app: FastAPI):
     settings.validate_runtime_secrets()
     await cache_bus.init()
     simulator_worker.start()
+    _app.state.ai_startup_health = await run_startup_ai_health_check(app_env=settings.APP_ENV)
     try:
         yield
     finally:
@@ -90,7 +93,9 @@ for router in [
 
 @app.get("/api/health")
 @app.get("/api/v1/health")
-def health_check() -> dict:
+def health_check(request: Request) -> dict:
+    ai_startup = getattr(request.app.state, "ai_startup_health", None) or {}
+    eff_provider = agent_settings.effective_ai_provider()
     return {
         "status": "ok",
         "service": "twiggy-genie-backend",
@@ -100,10 +105,22 @@ def health_check() -> dict:
         "cache": cache_bus.stats(),
         "cache_mode": cache_bus.mode(),
         "payment_provider": settings.PAYMENT_PROVIDER,
+        "ai_provider": eff_provider,
+        "ai_startup": {
+            "status": ai_startup.get("status", "unknown"),
+            "provider": ai_startup.get("ai_provider", eff_provider),
+            "model": ai_startup.get("model"),
+            "model_available": ai_startup.get("model_available", False),
+            "misconfigured_loopback": ai_startup.get("misconfigured_loopback", False),
+        },
         "llm_mode": (
-            "openai"
-            if settings.OPENAI_API_KEY
-            else ("gemini" if settings.GEMINI_API_KEY else "deterministic_local")
+            eff_provider
+            if eff_provider in {"gemini", "openai", "ollama"}
+            else (
+                "openai"
+                if settings.OPENAI_API_KEY
+                else ("gemini" if settings.GEMINI_API_KEY else "deterministic_local")
+            )
         ),
     }
 
@@ -116,7 +133,7 @@ def liveness_check() -> dict:
 
 @app.get("/api/health/ready")
 @app.get("/api/v1/health/ready")
-def readiness_check():
+def readiness_check(request: Request):
     db_status = db_health_check()
     if db_status.get("status") != "ok":
         return JSONResponse(status_code=503, content={"status": "not_ready", "database": db_status})
@@ -130,4 +147,11 @@ def readiness_check():
             status_code=503,
             content={"status": "not_ready", "reason": "Catalog dataset not seeded"},
         )
-    return {"status": "ready", "restaurants_seeded": rest_count, "cache_mode": cache_bus.mode()}
+    ai_startup = getattr(request.app.state, "ai_startup_health", None) or {}
+    return {
+        "status": "ready",
+        "restaurants_seeded": rest_count,
+        "cache_mode": cache_bus.mode(),
+        "ai_provider": ai_startup.get("ai_provider", agent_settings.effective_ai_provider()),
+        "ai_status": ai_startup.get("status", "unknown"),
+    }

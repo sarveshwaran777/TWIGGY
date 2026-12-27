@@ -61,6 +61,7 @@ class TwiggyAgentSettings(BaseSettings):
     TWIGGY_OLLAMA_URL: str = ""
     TWIGGY_OPENAI_MODEL: str = "gpt-4o-mini"
     OPENAI_API_KEY: str = ""
+    OLLAMA_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.1-flash-lite-preview"
     GEMINI_TOOL_MODEL: str = ""
@@ -101,6 +102,23 @@ class TwiggyAgentSettings(BaseSettings):
                 return "openai"
             return "ollama"
         return pref
+
+    def is_ollama_loopback(self) -> bool:
+        from urllib.parse import urlparse
+
+        raw = (self.OLLAMA_BASE_URL or self.TWIGGY_OLLAMA_URL or "").strip()
+        if not raw:
+            return False
+        parsed = urlparse(raw if "://" in raw else f"http://{raw}")
+        host = (parsed.hostname or "").lower().strip("[]")
+        return host in {"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"}
+
+    def is_production_ollama_loopback(self, app_env: str) -> bool:
+        return (
+            (app_env or "").lower().strip() == "production"
+            and self.effective_ai_provider() == "ollama"
+            and self.is_ollama_loopback()
+        )
 
 
 agent_settings = TwiggyAgentSettings()

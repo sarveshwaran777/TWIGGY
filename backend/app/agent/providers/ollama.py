@@ -104,9 +104,11 @@ class OllamaProvider:
         keep_alive: str | None = None,
         num_ctx: int | None = None,
         num_predict: int | None = None,
+        api_key: str | None = None,
     ) -> None:
         self.model = model or agent_settings.OLLAMA_MODEL or agent_settings.TWIGGY_MODEL
         self.base_url = (base_url or agent_settings.OLLAMA_BASE_URL or agent_settings.TWIGGY_OLLAMA_URL).rstrip("/")
+        self.api_key = (api_key if api_key is not None else agent_settings.OLLAMA_API_KEY).strip()
         self.timeout = float(timeout if timeout is not None else agent_settings.AI_REQUEST_TIMEOUT)
         self.think = agent_settings.OLLAMA_THINK if think is None else think
         self.keep_alive = keep_alive or agent_settings.OLLAMA_KEEP_ALIVE
@@ -116,6 +118,11 @@ class OllamaProvider:
         self._clients_by_loop: Dict[int, httpx.AsyncClient] = {}
         self._locks_by_loop: Dict[int, asyncio.Lock] = {}
         self._supports_think: bool | None = None
+
+    def _auth_headers(self) -> Dict[str, str]:
+        if not self.api_key:
+            return {}
+        return {"Authorization": f"Bearer {self.api_key}"}
 
     def _get_switch_lock(self) -> asyncio.Lock:
         loop_id = id(asyncio.get_running_loop())
@@ -200,10 +207,13 @@ class OllamaProvider:
         loop_id = id(asyncio.get_running_loop())
         client = self._clients_by_loop.get(loop_id)
         if client is None or client.is_closed:
-            client = httpx.AsyncClient(
-                timeout=httpx.Timeout(timeout=self.timeout, connect=5.0, read=self.timeout, write=15.0, pool=10.0),
-                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
-            )
+            kwargs: Dict[str, Any] = {
+                "timeout": httpx.Timeout(timeout=self.timeout, connect=5.0, read=self.timeout, write=15.0, pool=10.0),
+                "limits": httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            }
+            if self.api_key:
+                kwargs["headers"] = self._auth_headers()
+            client = httpx.AsyncClient(**kwargs)
             self._clients_by_loop[loop_id] = client
         return client
 
@@ -265,7 +275,10 @@ class OllamaProvider:
     async def check_health(self) -> Dict[str, Any]:
         t0 = time.perf_counter()
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(timeout=3.0, connect=2.0)) as hc:
+            hc_kwargs: Dict[str, Any] = {"timeout": httpx.Timeout(timeout=3.0, connect=2.0)}
+            if self.api_key:
+                hc_kwargs["headers"] = self._auth_headers()
+            async with httpx.AsyncClient(**hc_kwargs) as hc:
                 res = await hc.get(f"{self.base_url}/api/tags")
                 res.raise_for_status()
                 body = res.json()

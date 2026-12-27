@@ -544,21 +544,29 @@ class TwiggyAgent:
         return (
             bool(agent_settings.PHASE_D_READ_ONLY_TOOLS_ENABLED)
             and self._custom_primary is None
-            and isinstance(primary, (OllamaProvider, GeminiProvider))
+            and isinstance(primary, (OllamaProvider, GeminiProvider, OpenAIResponsesProvider))
             and bool(auth_token)
         )
 
     def _get_phase_d_providers(self) -> tuple[ModelProvider, ModelProvider]:
+        effective = agent_settings.effective_ai_provider()
         if (
             self._phase_d_chat_provider is None
             and self._phase_d_tool_provider is None
-            and agent_settings.effective_ai_provider() == "gemini"
+            and effective == "gemini"
         ):
             chat_model = (agent_settings.GEMINI_MODEL or "gemini-3.1-flash-lite-preview").strip()
             tool_model = (agent_settings.GEMINI_TOOL_MODEL or chat_model).strip()
             chat_p = GeminiProvider(model=chat_model)
             tool_p = chat_p if tool_model == chat_model else GeminiProvider(model=tool_model)
             return chat_p, tool_p
+        if (
+            self._phase_d_chat_provider is None
+            and self._phase_d_tool_provider is None
+            and effective == "openai"
+        ):
+            openai_p = OpenAIResponsesProvider()
+            return openai_p, openai_p
         chat_p = self._phase_d_chat_provider or OllamaProvider(
             model=(agent_settings.OLLAMA_CHAT_MODEL or agent_settings.OLLAMA_MODEL).strip()
         )

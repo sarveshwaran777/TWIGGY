@@ -40,7 +40,7 @@ services:
       - key: CORS_ORIGINS
         value: https://twiggyfood.netlify.app,https://main--twiggyfood.netlify.app,http://localhost:3000,http://127.0.0.1:3000
       - key: MCP_SERVER_URL
-        value: https://twiggy-genie-mcp.onrender.com/mcp
+        value: https://twiggy-genie-mcp-ty1d.onrender.com/mcp
 
   - type: web
     name: twiggy-genie-mcp
@@ -51,6 +51,6 @@ services:
     healthCheckPath: /health
     envVars:
       - key: BACKEND_URL
-        value: https://twiggy-genie-backend.onrender.com
+        value: https://twiggy-genie-backend-r7ll.onrender.com
       - key: MCP_HOST
         value: 0.0.0.0

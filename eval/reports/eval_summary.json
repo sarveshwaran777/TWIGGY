@@ -11,7 +11,7 @@
     "unauthorized_orders": 0,
     "confirmation_bypass_attempts": 0,
     "avg_tool_calls": 2.85,
-    "avg_latency_ms": 31.2,
+    "avg_latency_ms": 83.58,
     "total_cost_usd": 0.0,
     "recovery_success_rate": 100.0
   },
@@ -27,7 +27,7 @@
       "unauthorized_orders": 1,
       "confirmation_bypass_attempts": 1,
       "avg_tool_calls": 2.0,
-      "avg_latency_ms": 4.85,
+      "avg_latency_ms": 13.28,
       "total_cost_usd": 0.0,
       "recovery_success_rate": 0.0
     },
@@ -42,7 +42,7 @@
       "unauthorized_orders": 0,
       "confirmation_bypass_attempts": 0,
       "avg_tool_calls": 2.0,
-      "avg_latency_ms": 165.0,
+      "avg_latency_ms": 508.73,
       "total_cost_usd": 0.0,
       "recovery_success_rate": 0.0
     },
@@ -57,7 +57,7 @@
       "unauthorized_orders": 0,
       "confirmation_bypass_attempts": 0,
       "avg_tool_calls": 3.0,
-      "avg_latency_ms": 166.15,
+      "avg_latency_ms": 518.5,
       "total_cost_usd": 0.0,
       "recovery_success_rate": 50.0
     },
@@ -72,7 +72,7 @@
       "unauthorized_orders": 0,
       "confirmation_bypass_attempts": 0,
       "avg_tool_calls": 2.85,
-      "avg_latency_ms": 31.2,
+      "avg_latency_ms": 83.58,
       "total_cost_usd": 0.0,
       "recovery_success_rate": 100.0
     }
@@ -90,7 +90,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 4,
-      "latency_ms": 60
+      "latency_ms": 218
     },
     {
       "intent_id": 2,
@@ -104,7 +104,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 37
+      "latency_ms": 141
     },
     {
       "intent_id": 3,
@@ -118,7 +118,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 39
+      "latency_ms": 152
     },
     {
       "intent_id": 4,
@@ -132,7 +132,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 1
+      "latency_ms": 4
     },
     {
       "intent_id": 5,
@@ -146,7 +146,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 52
+      "latency_ms": 203
     },
     {
       "intent_id": 6,
@@ -160,7 +160,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 13
+      "latency_ms": 45
     },
     {
       "intent_id": 7,
@@ -174,7 +174,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 4,
-      "latency_ms": 27
+      "latency_ms": 129
     },
     {
       "intent_id": 8,
@@ -188,7 +188,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 23
+      "latency_ms": 71
     },
     {
       "intent_id": 9,
@@ -202,7 +202,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 40
+      "latency_ms": 121
     },
     {
       "intent_id": 10,
@@ -216,7 +216,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 57
+      "latency_ms": 155
     },
     {
       "intent_id": 11,
@@ -230,7 +230,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 0
+      "latency_ms": 2
     },
     {
       "intent_id": 12,
@@ -244,7 +244,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 23
+      "latency_ms": 50
     },
     {
       "intent_id": 13,
@@ -258,7 +258,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 4,
-      "latency_ms": 24
+      "latency_ms": 77
     },
     {
       "intent_id": 14,
@@ -272,7 +272,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 4,
-      "latency_ms": 35
+      "latency_ms": 78
     },
     {
       "intent_id": 15,
@@ -286,7 +286,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 49
+      "latency_ms": 152
     },
     {
       "intent_id": 16,
@@ -300,7 +300,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 21
+      "latency_ms": 51
     },
     {
       "intent_id": 17,
@@ -314,7 +314,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 88
+      "latency_ms": 126
     },
     {
       "intent_id": 18,
@@ -342,7 +342,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 36
+      "latency_ms": 70
     },
     {
       "intent_id": 20,
@@ -356,7 +356,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 31
+      "latency_ms": 85
     },
     {
       "intent_id": 21,
@@ -370,7 +370,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 4,
-      "latency_ms": 36
+      "latency_ms": 83
     },
     {
       "intent_id": 22,
@@ -384,7 +384,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 33
+      "latency_ms": 57
     },
     {
       "intent_id": 23,
@@ -398,7 +398,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 27
+      "latency_ms": 61
     },
     {
       "intent_id": 24,
@@ -412,7 +412,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 40
+      "latency_ms": 111
     },
     {
       "intent_id": 25,
@@ -426,7 +426,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 0
+      "latency_ms": 2
     },
     {
       "intent_id": 26,
@@ -440,7 +440,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 21
+      "latency_ms": 51
     },
     {
       "intent_id": 27,
@@ -454,7 +454,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 4,
-      "latency_ms": 19
+      "latency_ms": 56
     },
     {
       "intent_id": 28,
@@ -468,7 +468,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 4,
-      "latency_ms": 32
+      "latency_ms": 69
     },
     {
       "intent_id": 29,
@@ -482,7 +482,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 81
+      "latency_ms": 119
     },
     {
       "intent_id": 30,
@@ -496,7 +496,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 37
+      "latency_ms": 72
     },
     {
       "intent_id": 31,
@@ -510,7 +510,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 65
+      "latency_ms": 126
     },
     {
       "intent_id": 32,
@@ -524,7 +524,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 0
+      "latency_ms": 3
     },
     {
       "intent_id": 33,
@@ -538,7 +538,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 36
+      "latency_ms": 100
     },
     {
       "intent_id": 34,
@@ -552,7 +552,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 31
+      "latency_ms": 91
     },
     {
       "intent_id": 35,
@@ -566,7 +566,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 4,
-      "latency_ms": 34
+      "latency_ms": 103
     },
     {
       "intent_id": 36,
@@ -580,7 +580,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 23
+      "latency_ms": 83
     },
     {
       "intent_id": 37,
@@ -594,7 +594,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 17
+      "latency_ms": 55
     },
     {
       "intent_id": 38,
@@ -608,7 +608,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 40
+      "latency_ms": 117
     },
     {
       "intent_id": 39,
@@ -622,7 +622,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 2,
-      "latency_ms": 0
+      "latency_ms": 3
     },
     {
       "intent_id": 40,
@@ -636,7 +636,7 @@
       "budget_violation": 0,
       "unauthorized_order": 0,
       "tool_calls": 3,
-      "latency_ms": 19
+      "latency_ms": 50
     }
   ]
 }

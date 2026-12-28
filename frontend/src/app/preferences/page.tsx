@@ -105,12 +105,12 @@ export default function PreferencesPage() {
     <AppShell>
       <div className="flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="page-title flex items-center gap-2">
             <HeartHandshake className="w-6 h-6 text-brand-500" />
-            Predictive Preference Memory
+            Saved Food Preferences
           </h1>
-          <p className="text-xs text-stone-500 mt-1">
-            Consent-governed memory with confidence scores. Explicit instructions always override historical preferences.
+          <p className="page-subtitle">
+            View, update, or clear the taste preferences Twiggy remembers for your orders.
           </p>
         </div>
 

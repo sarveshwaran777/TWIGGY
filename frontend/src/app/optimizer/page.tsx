@@ -110,12 +110,12 @@ export default function OptimizerPage() {
     <AppShell>
       <div className="flex flex-col gap-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="page-title flex items-center gap-2">
             <Percent className="w-6 h-6 text-brand-500" />
-            Genie Price Optimizer & Multi-Restaurant Planner
+            Price Optimizer &amp; Meal Planner
           </h1>
-          <p className="text-xs text-stone-500 mt-1">
-            Innovations 04 & 05: Multi-objective cost/fee/promo optimization and cross-merchant meal planning preserving single-restaurant checkout.
+          <p className="page-subtitle">
+            Find the best-value meal combo and compare total delivery cost upfront.
           </p>
         </div>
 

@@ -35,7 +35,7 @@ def client(monkeypatch):
 def _eval_headers(client: TestClient, diet="veg", allergens=None) -> dict[str, str]:
     tok = client.post(
         "/api/eval/token",
-        json={"diet": diet, "allergens": allergens or [], "city": "Bengaluru", "budget": 500},
+        json={"diet": diet, "allergens": allergens or [], "city": "Bengaluru", "budget": 5000},
     ).json()["token"]
     return {"Authorization": f"Bearer {tok}"}
 

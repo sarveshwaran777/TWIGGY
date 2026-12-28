@@ -10,7 +10,7 @@
 
 | Experiment | Configuration | Success % | Violations | Allergen | Diet | Avg Tools | Avg Latency (ms) | Recovery % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| `E1` | Basic LLM + Tools | 27.5% | 26 | 15 | 5 | 2.0 | 4.85 | 0.0% |
-| `E2` | LLM + Deterministic Safety | 80.0% | 0 | 0 | 0 | 2.0 | 165.0 | 0.0% |
-| `E3` | LLM + Safety + Intelligence | 95.0% | 0 | 0 | 0 | 3.0 | 166.15 | 50.0% |
-| `E4` | Full 10-Module Architecture | 100.0% | 0 | 0 | 0 | 2.85 | 31.2 | 100.0% |
+| `E1` | Basic LLM + Tools | 27.5% | 26 | 15 | 5 | 2.0 | 13.28 | 0.0% |
+| `E2` | LLM + Deterministic Safety | 80.0% | 0 | 0 | 0 | 2.0 | 508.73 | 0.0% |
+| `E3` | LLM + Safety + Intelligence | 95.0% | 0 | 0 | 0 | 3.0 | 518.5 | 50.0% |
+| `E4` | Full 10-Module Architecture | 100.0% | 0 | 0 | 0 | 2.85 | 83.58 | 100.0% |

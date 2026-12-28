@@ -75,12 +75,12 @@ export default function SubstitutionsPage() {
     <AppShell>
       <div className="flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="page-title flex items-center gap-2">
             <RefreshCw className="w-6 h-6 text-brand-500" />
-            Smart Dish Substitution Engine
+            Smart Dish Substitutions
           </h1>
-          <p className="text-xs text-stone-500 mt-1">
-            Side-by-side dietary & allergen-preserving alternatives. Your cart is updated ONLY after explicit approval.
+          <p className="page-subtitle">
+            Compare safer, milder, or lower-cost dish alternatives before updating your cart.
           </p>
         </div>
 

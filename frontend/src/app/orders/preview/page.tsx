@@ -89,44 +89,45 @@ export default function OrderPreviewPage() {
 
   return (
     <AppShell showRightCart={false}>
-      <div className="max-w-3xl mx-auto flex flex-col gap-5">
+      <div className="mx-auto flex max-w-4xl flex-col gap-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Lock className="w-6 h-6 text-brand-500" />
-            Two-Stage Order Preview & Confirmation
+          <div className="eyebrow">Checkout</div>
+          <h1 className="page-title mt-2 flex items-center gap-2.5">
+            <Lock className="h-6 w-6 text-brand-500" />
+            Two-Stage Order Preview &amp; Confirmation
           </h1>
-          <p className="text-xs text-stone-500 mt-1">
+          <p className="page-subtitle">
             Stage 1 binds an HMAC-SHA256 confirmation ID to your exact cart hash. Any cart modification invalidates the preview.
           </p>
         </div>
 
         <ErrorBanner message={error} />
 
-        <form onSubmit={generatePreview} className="card-surface rounded-2xl p-5 flex flex-col gap-4">
-          <div className="grid sm:grid-cols-2 gap-4">
-            <label className="text-xs font-medium flex flex-col gap-1">
-              Delivery Address
+        <form onSubmit={generatePreview} className="card-surface flex flex-col gap-4 rounded-2xl p-5 sm:p-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="field-label">
+              Delivery address
               <input
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder={profile?.address_line || "Use profile address"}
-                className="rounded-xl border border-stone-300 dark:border-stone-700 bg-transparent px-3 py-2 text-sm"
+                className="input-field"
               />
             </label>
-            <label className="text-xs font-medium flex flex-col gap-1">
-              Promo Code (Optional: GENIE15, FREEDEL, FLAT50)
+            <label className="field-label">
+              Promo code (optional: GENIE15, FREEDEL, FLAT50)
               <input
                 type="text"
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value)}
                 placeholder="e.g. GENIE15"
-                className="rounded-xl border border-stone-300 dark:border-stone-700 bg-transparent px-3 py-2 text-sm"
+                className="input-field"
               />
             </label>
           </div>
           {cart?.safety_status === "UNKNOWN" && (
-            <label className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 font-medium">
+            <label className="flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-300">
               <input type="checkbox" checked={ackUnknown} onChange={(e) => setAckUnknown(e.target.checked)} />
               Acknowledge missing declared allergen evidence (UNKNOWN safety state).
             </label>
@@ -134,73 +135,92 @@ export default function OrderPreviewPage() {
           <button
             type="submit"
             disabled={busy || !cart || cart.items.length === 0}
-            className="self-start px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-xs font-semibold"
+            className="btn-primary self-start"
           >
-            {busy ? "Generating Preview..." : "Generate Stage-1 Preview & Confirmation ID"}
+            {busy ? "Generating preview..." : "Generate Stage-1 preview & confirmation ID"}
           </button>
         </form>
 
         {preview && (
-          <div className="card-surface rounded-2xl p-6 border-2 border-brand-400 flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="card-surface flex flex-col gap-5 rounded-3xl border-brand-300/70 p-6 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4 dark:border-stone-800">
               <div>
-                <div className="text-xs font-mono text-stone-400">Confirmation: {preview.confirmation_id}</div>
-                <h2 className="font-bold text-lg">{preview.restaurant_name}</h2>
+                <div className="font-mono text-[11px] text-stone-400">Confirmation: {preview.confirmation_id}</div>
+                <h2 className="mt-1 font-display text-2xl font-semibold tracking-tight">{preview.restaurant_name}</h2>
               </div>
               <SafetyBadge status={preview.safety_status} />
             </div>
 
-            <div className="subtle-surface rounded-xl p-3 text-xs grid sm:grid-cols-2 gap-2">
-              <div>Delivery City: <strong>{preview.delivery_city}</strong></div>
-              <div>Estimated ETA: <strong>{preview.eta_minutes} minutes</strong></div>
-              <div className="sm:col-span-2">Address: <strong>{preview.delivery_address}</strong></div>
-              <div className="sm:col-span-2 font-mono text-[10px] text-stone-500 truncate">
-                Cart Hash: {preview.cart_hash}
+            <div className="subtle-surface grid gap-2.5 rounded-2xl p-4 text-xs sm:grid-cols-2">
+              <div>
+                <span className="text-stone-500">Delivery city:</span> <strong>{preview.delivery_city}</strong>
+              </div>
+              <div>
+                <span className="text-stone-500">Estimated ETA:</span> <strong>{preview.eta_minutes} minutes</strong>
+              </div>
+              <div className="sm:col-span-2">
+                <span className="text-stone-500">Address:</span> <strong>{preview.delivery_address}</strong>
+              </div>
+              <div className="truncate font-mono text-[10px] text-stone-500 sm:col-span-2">
+                Cart hash: {preview.cart_hash}
               </div>
             </div>
 
-            <div className="flex flex-col gap-1 text-sm border-t border-stone-200 dark:border-stone-800 pt-3">
-              <div className="flex justify-between"><span>Subtotal</span><span>₹{preview.subtotal}</span></div>
-              <div className="flex justify-between"><span>GST / Taxes (5%)</span><span>₹{preview.tax_amount ?? 0}</span></div>
-              <div className="flex justify-between"><span>Delivery Fee</span><span>₹{preview.delivery_fee}</span></div>
-              <div className="flex justify-between text-emerald-600"><span>Promo Discount</span><span>-₹{preview.discount_amount}</span></div>
-              <div className="flex justify-between font-bold text-base pt-1"><span>Total Payable</span><span>₹{preview.total_amount}</span></div>
+            <div className="flex flex-col gap-2 text-sm">
+              <div className="flex justify-between text-stone-600 dark:text-stone-300"><span>Subtotal</span><span className="tabular-nums">₹{preview.subtotal}</span></div>
+              <div className="flex justify-between text-stone-600 dark:text-stone-300"><span>GST / taxes (5%)</span><span className="tabular-nums">₹{preview.tax_amount ?? 0}</span></div>
+              <div className="flex justify-between text-stone-600 dark:text-stone-300"><span>Delivery fee</span><span className="tabular-nums">₹{preview.delivery_fee}</span></div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400"><span>Promo discount</span><span className="tabular-nums">-₹{preview.discount_amount}</span></div>
+              <div className="mt-1 flex justify-between border-t border-dashed border-stone-200 pt-3 text-base font-bold dark:border-stone-800">
+                <span>Total payable</span>
+                <span className="tabular-nums">₹{preview.total_amount}</span>
+              </div>
             </div>
 
-            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{preview.disclaimer}</span>
             </div>
 
-            <label className="flex items-center gap-2 text-xs font-semibold">
-              <input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} />
-              I explicitly approve placing this order with {preview.restaurant_name} for ₹{preview.total_amount}.
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 text-xs font-semibold dark:border-stone-800 dark:bg-stone-900/40">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
+                checked={approved}
+                onChange={(e) => setApproved(e.target.checked)}
+              />
+              <span>I explicitly approve placing this order with {preview.restaurant_name} for ₹{preview.total_amount}.</span>
             </label>
 
             {preview.requires_high_value_ack && (
-              <label className="flex items-center gap-2 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                <input type="checkbox" checked={highValueApproved} onChange={(e) => setHighValueApproved(e.target.checked)} />
-                HIGH-VALUE SAFETY GATE: I additionally confirm this order exceeds ₹2,000.
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-rose-600"
+                  checked={highValueApproved}
+                  onChange={(e) => setHighValueApproved(e.target.checked)}
+                />
+                <span>HIGH-VALUE SAFETY GATE: I additionally confirm this order exceeds ₹2,000.</span>
               </label>
             )}
 
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
                 disabled={busy || !approved || (preview.requires_high_value_ack && !highValueApproved)}
                 onClick={() => handlePlaceOrder(false)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-sm font-semibold"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                {busy ? "Placing Order..." : "Confirm & Place Order Atomically"}
+                <CheckCircle2 className="h-4 w-4" />
+                {busy ? "Placing order..." : "Confirm & place order atomically"}
               </button>
               <button
                 type="button"
                 disabled={busy || !approved || (preview.requires_high_value_ack && !highValueApproved)}
                 onClick={() => handlePlaceOrder(true)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white text-sm font-semibold"
+                className="btn-primary py-3 text-sm disabled:opacity-40"
               >
-                Confirm & Open Sandbox Payment
+                Confirm &amp; open sandbox payment
               </button>
             </div>
           </div>

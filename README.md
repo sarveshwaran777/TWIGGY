@@ -24,6 +24,7 @@ flowchart TB
 ```
 
 See detailed documentation:
+- **[Business Design Package (M1–M6 BRD, Workflow Diagrams, Audit & Roadmap)](business-design/README.md)**
 - [Production Architecture](ARCHITECTURE.md) & [System Diagrams](docs/architecture.md)
 - [Production Readiness & Known Gaps](PRODUCTION_READINESS.md)
 - [Security Controls](SECURITY.md)

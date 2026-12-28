@@ -83,7 +83,7 @@ def _restaurant_to_out(
         name=r.name,
         city=r.city,
         cuisine=r.cuisine,
-        description=r.description,
+        description=sanitized,
         sanitized_description=sanitized,
         has_suspicious_description=has_inj,
         suspicious_patterns=patterns,

@@ -124,12 +124,12 @@ export default function RecoveryCenterPage() {
     <AppShell>
       <div className="max-w-4xl mx-auto flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="page-title flex items-center gap-2">
             <RefreshCw className="w-6 h-6 text-brand-500" />
-            Autonomous Order Recovery Center (Innovation 09)
+            Order Recovery
           </h1>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-            Classifies merchant/delivery/payment failures, searches constraint-preserving replacements, and prepares a fresh preview. Replacement orders are NEVER placed automatically.
+          <p className="page-subtitle">
+            Find safe replacement dishes for failed orders and review a fresh checkout preview before confirming.
           </p>
         </div>
 

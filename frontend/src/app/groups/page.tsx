@@ -132,12 +132,12 @@ export default function GroupsPage() {
     <AppShell>
       <div className="flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="page-title flex items-center gap-2">
             <Users className="w-6 h-6 text-brand-500" />
-            Group Genie (Collaborative Ordering)
+            Group Ordering
           </h1>
-          <p className="text-xs text-stone-500 mt-1">
-            Private individual dietary & allergen enforcement, anonymized conflict detection, and transparent cost splitting.
+          <p className="page-subtitle">
+            Order together cleanly with automatic allergy checks and transparent bill splits.
           </p>
         </div>
 

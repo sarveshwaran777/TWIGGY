@@ -1,6 +1,8 @@
 import React from "react";
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, afterEach } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+
+afterEach(() => cleanup());
 import { DietBadge, EmptyState, ErrorBanner, SafetyBadge } from "@/components/ui";
 import { getCuisineImage } from "@/lib/cuisine-art";
 
@@ -9,7 +11,6 @@ import { ApprovalCard } from "@/components/twiggy/ApprovalCard";
 import { FoodCards } from "@/components/twiggy/FoodCards";
 import { TwiggyOrb } from "@/components/twiggy/TwiggyOrb";
 import { TwiggyAssistant } from "@/components/twiggy/TwiggyAssistant";
-import { GenieWorkspace } from "@/components/GenieWorkspace";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -28,7 +29,7 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/genie",
+  usePathname: () => "/twiggy",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -75,13 +76,13 @@ describe("Twiggy Genie UI Safety & Diet Components", () => {
     expect(getCuisineImage("UnknownCuisine")).toBe("/images/south-indian.svg");
   });
 
-  it("renders bilingual English/Hindi voice controls and sample prompts in GenieWorkspace", () => {
-    render(<GenieWorkspace />);
+  it("renders multilingual English/Hindi/Tamil voice controls and sample prompts in TwiggyAssistant", () => {
+    render(<TwiggyAssistant />);
     expect(screen.getByText("Auto")).toBeTruthy();
     expect(screen.getByText("हिन्दी")).toBeTruthy();
     expect(screen.getByText("Voice On")).toBeTruthy();
     expect(screen.getByText(/मुझे 300 रुपये के अंदर/)).toBeTruthy();
-    expect(screen.getByLabelText("Speak in Hindi or English")).toBeTruthy();
+    expect(screen.getByLabelText("Start voice command")).toBeTruthy();
   });
 
   it("renders TwiggyOrb, ApprovalCard decisions, and Tamil/Tanglish/English JARVIS assistant", () => {

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ShoppingBag } from "lucide-react";
+import { ArrowUpRight, Clock, MapPin, ReceiptText, ShoppingBag } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { EmptyState, ErrorBanner } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
@@ -38,15 +38,24 @@ export default function OrdersHistoryPage() {
 
   return (
     <AppShell>
-      <div className="flex flex-col gap-5">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <ShoppingBag className="w-6 h-6 text-brand-500" />
-            Order History
-          </h1>
-          <p className="text-xs text-stone-500 mt-1">
-            Immutable order snapshots, live delivery tracking, and autonomous failure recovery.
-          </p>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="eyebrow">Orders</div>
+            <h1 className="page-title mt-2 flex items-center gap-2.5">
+              <ShoppingBag className="h-6 w-6 text-brand-500" />
+              Your Orders
+            </h1>
+            <p className="page-subtitle">
+              Track live preparation and delivery status for every order.
+            </p>
+          </div>
+          {token && !loading && orders.length > 0 && (
+            <div className="chip bg-white dark:bg-stone-900">
+              <ReceiptText className="h-3.5 w-3.5 text-brand-500" /> {orders.length}{" "}
+              {orders.length === 1 ? "order" : "orders"}
+            </div>
+          )}
         </div>
 
         <ErrorBanner message={error} />
@@ -56,20 +65,27 @@ export default function OrdersHistoryPage() {
             title="Sign in to view your orders"
             description="Orders are strictly isolated per authenticated user."
             action={
-              <Link href="/auth" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-xs font-semibold">
-                Sign In
+              <Link href="/auth" className="btn-primary">
+                Sign in
               </Link>
             }
           />
         ) : loading ? (
-          <div className="card-surface rounded-2xl p-8 animate-pulse h-40" />
+          <div className="flex flex-col gap-3">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="card-surface rounded-2xl p-5">
+                <div className="skeleton mb-3 h-4 w-1/3 rounded-md" />
+                <div className="skeleton h-3 w-1/2 rounded-md" />
+              </div>
+            ))}
+          </div>
         ) : orders.length === 0 ? (
           <EmptyState
             title="No orders placed yet"
-            description="Start a conversation with Genie or browse restaurants to place your first verified order."
+            description="Start a conversation with Twiggy or browse restaurants to place your first verified order."
             action={
-              <Link href="/genie" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-xs font-semibold">
-                Open Genie
+              <Link href="/twiggy" className="btn-primary">
+                Open Twiggy
               </Link>
             }
           />
@@ -79,36 +95,43 @@ export default function OrdersHistoryPage() {
               <Link
                 key={o.id}
                 href={`/orders/${o.id}`}
-                className="card-surface rounded-2xl p-5 hover:border-brand-400 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="card-surface hover-lift group flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center"
               >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm">{o.restaurant_name}</span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-display text-lg font-semibold tracking-tight">{o.restaurant_name}</span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                         o.status === "DELIVERED"
-                          ? "bg-emerald-100 text-emerald-800"
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
                           : o.status === "FAILED" || o.status === "CANCELLED"
-                          ? "bg-red-100 text-red-800"
-                          : "bg-brand-100 text-brand-800"
+                          ? "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                          : "bg-brand-100 text-brand-800 dark:bg-brand-950/60 dark:text-brand-300"
                       }`}
                     >
                       {o.status}
                     </span>
                   </div>
-                  <div className="text-xs text-stone-500 mt-1">
-                    {o.items.map((it) => `${it.quantity}x ${it.dish_name}`).join(", ")}
+                  <div className="mt-1.5 text-xs text-stone-600 dark:text-stone-300">
+                    {o.items.map((it) => `${it.quantity}× ${it.dish_name}`).join(" · ")}
                   </div>
-                  <div className="text-[11px] text-stone-400 mt-1 font-mono">
-                    ID: {o.id} · {o.delivery_city}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-400">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3 w-3" /> {o.delivery_city}
+                    </span>
+                    <span className="font-mono">#{o.id.slice(0, 8)}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex shrink-0 items-center gap-4">
                   <div className="text-right">
-                    <div className="font-bold text-sm">₹{o.total_amount}</div>
-                    <div className="text-[11px] text-stone-500">ETA {o.eta_minutes}m</div>
+                    <div className="text-base font-bold tabular-nums">₹{o.total_amount}</div>
+                    <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-stone-500 dark:text-stone-400">
+                      <Clock className="h-3 w-3" /> ETA {o.eta_minutes}m
+                    </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-brand-500" />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200 text-stone-400 transition group-hover:border-brand-400 group-hover:text-brand-600 dark:border-stone-700">
+                    <ArrowUpRight className="h-4 w-4" />
+                  </span>
                 </div>
               </Link>
             ))}

@@ -59,12 +59,12 @@ export default function SafetyCenterPage() {
     <AppShell>
       <div className="flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="page-title flex items-center gap-2">
             <Shield className="w-6 h-6 text-brand-500" />
-            Genie Allergy Safety Center
+            Allergy Safety Center
           </h1>
-          <p className="text-xs text-stone-500 mt-1">
-            Deterministic 3-state verification (PASS / BLOCKED / UNKNOWN). Missing allergen data is never treated as proof of safety.
+          <p className="page-subtitle">
+            Verify dish ingredients and cross-contamination status clearly before you order.
           </p>
         </div>
 

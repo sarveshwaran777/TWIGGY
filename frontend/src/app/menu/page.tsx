@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { Clock, Flame, Plus, Search, Store } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { DietBadge, ErrorBanner, SafetyBadge } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
@@ -76,19 +76,22 @@ export default function MenuExplorerPage() {
 
   return (
     <AppShell>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Smart Menu Explorer</h1>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-            Cross-restaurant semantic dish search across 3,000 dishes filtered deterministically by your safety profile.
+          <div className="eyebrow">Menu</div>
+          <h1 className="page-title mt-2">Explore All Dishes</h1>
+          <p className="page-subtitle">
+            Filter dishes by your diet, spice level, budget, and allergen profile.
           </p>
         </div>
 
         {!token && (
-          <div className="card-surface rounded-2xl p-6 flex items-center justify-between">
-            <span className="text-sm">Sign in to evaluate cross-restaurant dishes against your diet & allergen profile.</span>
-            <Link href="/auth" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-xs font-semibold">
-              Sign In
+          <div className="card-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5">
+            <span className="text-sm text-stone-600 dark:text-stone-300">
+              Sign in to evaluate cross-restaurant dishes against your diet &amp; allergen profile.
+            </span>
+            <Link href="/auth" className="btn-primary">
+              Sign in
             </Link>
           </div>
         )}
@@ -98,83 +101,106 @@ export default function MenuExplorerPage() {
             e.preventDefault();
             searchDishes();
           }}
-          className="card-surface rounded-2xl p-4 grid sm:grid-cols-4 gap-3"
+          className="card-surface grid gap-3 rounded-2xl p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4"
         >
-          <div className="sm:col-span-2 relative">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. spicy paneer, light jain, dessert..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-transparent text-xs"
-            />
-          </div>
-          <select
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-            className="rounded-xl border border-stone-300 dark:border-stone-700 bg-transparent px-3 py-2 text-xs"
-          >
-            {["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"].map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          <div className="flex gap-2">
-            <input
-              type="number"
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
-              placeholder="Max ₹"
-              className="w-24 rounded-xl border border-stone-300 dark:border-stone-700 bg-transparent px-3 py-2 text-xs"
-            />
-            <button
-              type="submit"
-              disabled={!token || loading}
-              className="flex-1 px-3 py-2 rounded-xl bg-brand-500 text-white text-xs font-semibold"
-            >
-              {loading ? "..." : "Explore"}
+          <label className="field-label sm:col-span-2">
+            What are you craving?
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="e.g. spicy paneer, light jain, dessert..."
+                className="input-field pl-9"
+              />
+            </div>
+          </label>
+          <label className="field-label">
+            City
+            <select value={city} onChange={(e) => setCity(e.target.value)} className="input-field">
+              {["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"].map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex items-end gap-2">
+            <label className="field-label min-w-0 flex-1">
+              Max price (₹)
+              <input
+                type="number"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                placeholder="Max ₹"
+                className="input-field"
+              />
+            </label>
+            <button type="submit" disabled={!token || loading} className="btn-primary h-[38px] px-5">
+              {loading ? "Searching..." : "Explore"}
             </button>
           </div>
         </form>
 
         <ErrorBanner message={error} />
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => (
-            <div key={item.dish_id} className="card-surface rounded-2xl p-4 flex flex-col justify-between gap-3 text-xs">
+            <div
+              key={item.dish_id}
+              className="card-surface hover-lift flex flex-col justify-between gap-3 rounded-2xl p-4 text-xs"
+            >
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <Link href={`/restaurants/${item.restaurant_id}`} className="text-[11px] text-brand-600 hover:underline font-medium">
-                      {item.restaurant_name}
+                  <div className="min-w-0">
+                    <Link
+                      href={`/restaurants/${item.restaurant_id}`}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-600 hover:underline dark:text-brand-400"
+                    >
+                      <Store className="h-3 w-3" /> {item.restaurant_name}
                     </Link>
-                    <h3 className="font-bold text-sm">
-                      <Link href={`/dishes/${item.dish_id}`} className="hover:text-brand-600 hover:underline">
+                    <h3 className="mt-1 font-display text-[19px] font-semibold leading-tight tracking-tight">
+                      <Link href={`/dishes/${item.dish_id}`} className="hover:text-brand-700 dark:hover:text-brand-300">
                         {item.dish_name}
                       </Link>
                     </h3>
                   </div>
                   <SafetyBadge status={item.safety_status} />
                 </div>
-                <div className="flex items-center gap-3 mt-2">
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11.5px] text-stone-500 dark:text-stone-400">
                   <DietBadge vegType={item.veg_type} jain={item.jain_friendly} />
-                  <span>Spice {item.spice_level}/5</span>
-                  <span>{item.eta_minutes} min</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Flame className="h-3 w-3 text-brand-500" /> Spice {item.spice_level}/5
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3 w-3" /> {item.eta_minutes} min
+                  </span>
                 </div>
-                <p className="text-[11px] text-stone-500 mt-2">{item.reason}</p>
+                <p className="mt-2.5 line-clamp-2 text-[11.5px] leading-relaxed text-stone-500 dark:text-stone-400">
+                  {item.reason}
+                </p>
               </div>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-100 dark:border-stone-800">
-                <span className="font-bold text-sm">₹{item.price}</span>
+              <div className="flex items-center justify-between border-t border-stone-100 pt-3 dark:border-stone-800">
+                <span className="text-base font-bold tabular-nums">₹{item.price}</span>
                 <button
                   type="button"
                   onClick={() => addDish(item)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-500 text-white font-semibold"
+                  className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-3 py-1.5 text-[11.5px] font-semibold text-white transition hover:bg-brand-600 dark:bg-brand-500"
                 >
-                  <Plus className="w-3 h-3" /> Add
+                  <Plus className="h-3.5 w-3.5" /> Add to cart
                 </button>
               </div>
             </div>
           ))}
         </div>
+
+        {!loading && token && items.length === 0 && (
+          <div className="card-surface flex flex-col items-center gap-2 rounded-2xl px-6 py-12 text-center">
+            <Search className="h-6 w-6 text-stone-300" />
+            <div className="font-display text-lg font-semibold">No matching dishes yet</div>
+            <p className="text-xs text-stone-500">Try a broader query or raise the max price.</p>
+          </div>
+        )}
       </div>
     </AppShell>
   );

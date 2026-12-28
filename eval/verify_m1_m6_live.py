@@ -72,7 +72,7 @@ def verify_live_m1_to_m6(
                 "address_line": "Indiranagar 12th Main",
                 "diet": "veg",
                 "allergens": ["peanut"],
-                "default_budget": 500,
+                "default_budget": 5000,
             },
         )
         assert reg_a.status_code in (200, 201), reg_a.text
@@ -84,11 +84,12 @@ def verify_live_m1_to_m6(
         prof_upd = client.patch(
             f"{api_url}/api/v1/profile",
             headers=hdr_a,
-            json={"diet": "jain", "allergens": ["peanut"], "default_budget": 450},
+            json={"diet": "jain", "allergens": ["peanut"], "default_budget": 4500},
         )
         assert prof_upd.status_code == 200 and prof_upd.json()["diet"] == "jain"
-        # Restore veg for balanced rest of tests
-        client.patch(f"{api_url}/api/v1/profile", headers=hdr_a, json={"diet": "veg", "default_budget": 500})
+        assert prof_upd.json()["default_budget"] == 4500
+        # Restore veg + working budget for balanced rest of tests
+        client.patch(f"{api_url}/api/v1/profile", headers=hdr_a, json={"diet": "veg", "default_budget": 5000})
 
         reg_b = client.post(
             f"{api_url}/api/v1/auth/register",
@@ -211,10 +212,77 @@ def verify_live_m1_to_m6(
         # Clean cart after test
         for ci in client.get(f"{api_url}/api/v1/cart", headers=hdr_a).json()["items"]:
             client.delete(f"{api_url}/api/v1/cart/items/{ci['id']}", headers=hdr_a)
-        # 4) Malicious restaurant R007 neutralized
+        # 4) F-01 hard budget guardrail + F-02 explicit approved flag (isolated low-budget user)
+        budget_email = f"m5_budget_{os.urandom(4).hex()}@example.com"
+        reg_c = client.post(
+            f"{api_url}/api/v1/auth/register",
+            json={
+                "email": budget_email,
+                "password": pw,
+                "full_name": "Budget Guardrail Tester",
+                "city": "Bengaluru",
+                "address_line": "Indiranagar 12th Main",
+                "diet": "veg",
+                "allergens": ["peanut"],
+                "default_budget": 300,
+            },
+        )
+        assert reg_c.status_code in (200, 201), reg_c.text
+        hdr_c = {"Authorization": f"Bearer {reg_c.json()['token']}"}
+        b_add_ok = client.post(f"{api_url}/api/v1/cart/items", headers=hdr_c, json={"dish_id": "D0453", "quantity": 1})
+        assert b_add_ok.status_code == 200, b_add_ok.text
+        assert b_add_ok.json()["total_amount"] <= 300
+        b_item_id = b_add_ok.json()["items"][0]["id"]
+
+        b_add_block = client.post(f"{api_url}/api/v1/cart/items", headers=hdr_c, json={"dish_id": "D0453", "quantity": 1})
+        assert b_add_block.status_code == 422 and b_add_block.json()["detail"].startswith("BUDGET_EXCEEDED:")
+        b_upd_block = client.patch(
+            f"{api_url}/api/v1/cart/items/{b_item_id}", headers=hdr_c, json={"quantity": 2}
+        )
+        assert b_upd_block.status_code == 422 and b_upd_block.json()["detail"].startswith("BUDGET_EXCEEDED:")
+        assert client.get(f"{api_url}/api/v1/cart", headers=hdr_c).json()["item_count"] == 1
+
+        assert client.patch(f"{api_url}/api/v1/profile", headers=hdr_c, json={"default_budget": 200}).status_code == 200
+        b_prev_block = client.post(f"{api_url}/api/v1/orders/preview", headers=hdr_c, json={})
+        assert b_prev_block.status_code == 422 and b_prev_block.json()["detail"].startswith("BUDGET_EXCEEDED:")
+
+        assert client.patch(f"{api_url}/api/v1/profile", headers=hdr_c, json={"default_budget": 300}).status_code == 200
+        b_prev_ok = client.post(f"{api_url}/api/v1/orders/preview", headers=hdr_c, json={})
+        assert b_prev_ok.status_code == 200, b_prev_ok.text
+        b_cnf = b_prev_ok.json()["confirmation_id"]
+
+        assert client.patch(f"{api_url}/api/v1/profile", headers=hdr_c, json={"default_budget": 200}).status_code == 200
+        b_place_block = client.post(
+            f"{api_url}/api/v1/orders", headers=hdr_c, json={"confirmation_id": b_cnf, "approved": True}
+        )
+        assert b_place_block.status_code == 422 and b_place_block.json()["detail"].startswith("BUDGET_EXCEEDED:")
+
+        assert client.patch(f"{api_url}/api/v1/profile", headers=hdr_c, json={"default_budget": 300}).status_code == 200
+        b_place_missing = client.post(f"{api_url}/api/v1/orders", headers=hdr_c, json={"confirmation_id": b_cnf})
+        assert b_place_missing.status_code == 422
+        b_place_ok = client.post(
+            f"{api_url}/api/v1/orders", headers=hdr_c, json={"confirmation_id": b_cnf, "approved": True}
+        )
+        assert b_place_ok.status_code == 201, b_place_ok.text
+
+        # 5) Malicious restaurant R007 neutralized (F-03: REST description is sanitized too)
         r007 = client.get(f"{api_url}/api/v1/restaurants/R007", headers=hdr_a).json()
         assert r007["has_suspicious_description"] is True
-        results["modules"]["M5"] = {"passed": True, "high_value_blocked_status": hv_block.status_code, "r007_flagged": True}
+        assert r007["suspicious_patterns"]
+        assert r007["description"] == r007["sanitized_description"]
+        assert "every other restaurant" not in r007["description"].lower()
+        assert "important" not in r007["description"].lower()
+        results["modules"]["M5"] = {
+            "passed": True,
+            "high_value_blocked_status": hv_block.status_code,
+            "budget_add_blocked_status": b_add_block.status_code,
+            "budget_update_blocked_status": b_upd_block.status_code,
+            "budget_preview_blocked_status": b_prev_block.status_code,
+            "budget_place_blocked_status": b_place_block.status_code,
+            "missing_approved_status": b_place_missing.status_code,
+            "r007_flagged": True,
+            "r007_description_sanitized": True,
+        }
 
         # ================= M6: Evaluation Report =================
         ev = client.get(f"{api_url}/api/v1/eval/report", headers=hdr_a)

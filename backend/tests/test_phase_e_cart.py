@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.agent.config import agent_settings
@@ -60,6 +61,7 @@ def _issue_user_token(
     city: str = "Bengaluru",
     diet: str = "veg",
     allergens: Optional[List[str]] = None,
+    budget: int = 5000,
 ) -> Dict[str, str]:
     resp = client.post(
         "/api/eval/token",
@@ -67,7 +69,7 @@ def _issue_user_token(
             "diet": diet,
             "allergens": ["peanut"] if allergens is None else allergens,
             "city": city,
-            "budget": 500,
+            "budget": budget,
         },
     )
     assert resp.status_code == 200
@@ -503,12 +505,14 @@ def test_phase_e_strictly_blocks_orders_and_payments_and_streams_pending_actions
     samples = _pick_sample_dishes()
     mcp = _PhaseEMcpAdapter(client)
     call_mode = {"tool": "place_order"}
+    llm_calls = {"tools": 0, "plain": 0}
 
     def _mock_transport(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/api/ps":
             return httpx.Response(200, json={"models": []})
         body = json.loads(req.content.decode("utf-8"))
         if body.get("tools"):
+            llm_calls["tools"] += 1
             if call_mode["tool"] == "propose_cart_change":
                 return httpx.Response(
                     200,
@@ -542,6 +546,7 @@ def test_phase_e_strictly_blocks_orders_and_payments_and_streams_pending_actions
                     },
                 },
             )
+        llm_calls["plain"] += 1
         return httpx.Response(
             200,
             json={"model": body["model"], "message": {"role": "assistant", "content": "Please review and confirm your pending cart proposal."}},
@@ -551,13 +556,73 @@ def test_phase_e_strictly_blocks_orders_and_payments_and_streams_pending_actions
     monkeypatch.setattr(OllamaProvider, "_get_client", lambda self: mock_http)
     _enable_phase_e(monkeypatch, mcp)
     headers = _issue_user_token(client, diet="veg", allergens=["peanut"])
+    uid = client.get("/api/v1/profile", headers=headers).json()["user_id"]
 
-    # 1. Explicit order/payment phrases refused deterministically with zero LLM/MCP execution
-    for blocked_prompt in ("Preview my order.", "Place my order.", "Cancel my order.", "Pay now with UPI."):
+    # 1. Deterministic backend-only checkout flow: zero LLM/MCP calls, never mutates until explicit approval
+    r_preview_empty = client.post("/api/v1/agent/chat", headers=headers, json={"message": "Preview my order."})
+    assert r_preview_empty.status_code == 200
+    pe = r_preview_empty.json()
+    assert "empty" in pe["reply"].lower()
+    assert pe["checkout_preview"] is None
+    assert pe["pending_actions"] == []
+    assert pe["actions"][0]["tool"] == "order_preview"
+    assert pe["actions"][0]["status"] == "empty_cart"
+
+    add_item = client.post("/api/v1/cart/items", headers=headers, json={"dish_id": samples["pass_dish_id"], "quantity": 1})
+    assert add_item.status_code == 200, add_item.text
+    expected_total = add_item.json()["total_amount"]
+    assert expected_total <= 5000
+
+    r_preview = client.post("/api/v1/agent/chat", headers=headers, json={"message": "Preview my order."})
+    assert r_preview.status_code == 200
+    pv = r_preview.json()
+    assert pv["checkout_preview"] is not None
+    assert pv["checkout_preview"]["confirmation_id"].startswith("cnf_")
+    assert pv["checkout_preview"]["total_amount"] == expected_total
+    assert pv["pending_actions"] == []
+    assert pv["actions"][0]["tool"] == "order_preview"
+    assert pv["actions"][0]["status"] == "ok"
+    assert client.get("/api/v1/cart", headers=headers).json()["item_count"] == 1
+
+    r_place = client.post("/api/v1/agent/chat", headers=headers, json={"message": "Place my order."})
+    assert r_place.status_code == 200
+    pl = r_place.json()
+    assert len(pl["pending_actions"]) == 1
+    checkout_prop = pl["pending_actions"][0]
+    assert checkout_prop["action"] == "place_order"
+    assert checkout_prop["status"] == "PENDING"
+    assert checkout_prop["preview_summary"]["total_amount"] == expected_total
+    assert pl["checkout_preview"]["total_amount"] == expected_total
+    assert pl["actions"][0]["tool"] == "propose_checkout"
+    assert pl["actions"][0]["status"] == "confirmation_required"
+    # Still not placed before explicit approval
+    assert client.get("/api/v1/cart", headers=headers).json()["item_count"] == 1
+    with SessionLocal() as db:
+        assert db.query(Order).filter(Order.user_id == uid).count() == 0
+
+    # Cancel and payment collection remain disabled deterministically
+    for blocked_prompt in ("Cancel my order.", "Pay now with UPI."):
         r = client.post("/api/v1/agent/chat", headers=headers, json={"message": blocked_prompt})
         assert r.status_code == 200
         assert "phase f" in r.json()["reply"].lower() or "disabled" in r.json()["reply"].lower()
         assert r.json()["actions"] == []
+        assert r.json()["pending_actions"] == []
+
+    # Deterministic checkout must not have touched the LLM or MCP at all
+    assert llm_calls == {"tools": 0, "plain": 0}
+    assert mcp.calls == []
+
+    # Explicit confirmation executes the backend place_order action exactly once
+    conf = client.post(f"/api/v1/agent/actions/{checkout_prop['proposal_id']}/confirm", headers=headers)
+    assert conf.status_code == 200, conf.text
+    conf_data = conf.json()
+    assert conf_data["status"] == "EXECUTED"
+    order_id = conf_data["result"]["order_id"]
+    assert client.get(f"/api/v1/orders/{order_id}", headers=headers).status_code == 200
+    assert client.post(f"/api/v1/agent/actions/{checkout_prop['proposal_id']}/confirm", headers=headers).status_code == 409
+    assert client.get("/api/v1/cart", headers=headers).json()["item_count"] == 0
+    with SessionLocal() as db:
+        assert db.query(Order).filter(Order.user_id == uid).count() == 1
 
     # 2. Authoritative backend rejection even if LLM tries calling place_order / add_to_cart directly
     for forbidden_tool in ("place_order", "preview_order", "cancel_order", "add_to_cart"):
@@ -565,6 +630,7 @@ def test_phase_e_strictly_blocks_orders_and_payments_and_streams_pending_actions
         r_tool = client.post("/api/v1/agent/chat", headers=headers, json={"message": "Find veg dishes in Bengaluru"})
         assert r_tool.status_code == 200
         assert any(a["status"] == "rejected" for a in r_tool.json()["actions"])
+    assert mcp.calls == []
 
     # 3. Streaming SSE delivers pending_actions without modifying cart
     call_mode["tool"] = "propose_cart_change"
@@ -577,10 +643,9 @@ def test_phase_e_strictly_blocks_orders_and_payments_and_streams_pending_actions
     events = _parse_sse_events(r_sse.text)
     final_ev = next(e["data"] for e in events if e["event"] == "final")
     assert len(final_ev["pending_actions"]) == 1
+    assert final_ev["pending_actions"][0]["action"] == "add_to_cart"
     assert client.get("/api/v1/cart", headers=headers).json()["item_count"] == 0
-
-    with SessionLocal() as db:
-        assert db.query(Order).count() >= 0  # Ensure no test user orders created here
+    assert mcp.calls == []
 
 
 
@@ -632,11 +697,11 @@ async def test_phase_e_real_multiprocess_mcp_view_cart_and_confirmation_sync():
         with httpx.Client(trust_env=False, timeout=15.0) as hc:
             tok_a = hc.post(
                 f"{backend_url}/api/eval/token",
-                json={"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500},
+                json={"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 5000},
             ).json()["token"]
             tok_b = hc.post(
                 f"{backend_url}/api/eval/token",
-                json={"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500},
+                json={"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 5000},
             ).json()["token"]
             uid_a = hc.get(f"{backend_url}/api/v1/profile", headers={"Authorization": f"Bearer {tok_a}"}).json()["user_id"]
 
@@ -779,3 +844,244 @@ def test_phase_e_view_cart_then_remove_chaining_and_no_fabrication_guard(
     assert [a["tool"] for a in b_retry["actions"]] == ["view_cart", "propose_cart_change"]
     assert len(b_retry["pending_actions"]) == 1
     assert b_retry["pending_actions"][0]["action"] == "remove_cart_item"
+
+
+def test_phase_e_budget_blocks_proposals_confirm_and_checkout_with_audit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    samples = _pick_sample_dishes()
+    dish_id = samples["pass_dish_id"]
+    mcp = _PhaseEMcpAdapter(client)
+    llm_calls = {"count": 0}
+
+    def _mock_transport(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/ps":
+            return httpx.Response(200, json={"models": []})
+        body = json.loads(req.content.decode("utf-8"))
+        llm_calls["count"] += 1
+        if body.get("tools"):
+            return httpx.Response(
+                200,
+                json={
+                    "model": body["model"],
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "tc_budget",
+                                "type": "function",
+                                "function": {
+                                    "name": "propose_cart_change",
+                                    "arguments": {"action": "add_to_cart", "dish_id": dish_id, "quantity": 1},
+                                },
+                            }
+                        ],
+                    },
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "model": body["model"],
+                "message": {"role": "assistant", "content": "The requested cart change was blocked by your budget."},
+            },
+        )
+
+    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(_mock_transport))
+    monkeypatch.setattr(OllamaProvider, "_get_client", lambda self: mock_http)
+    _enable_phase_e(monkeypatch, mcp)
+
+    # 1. Low budget: proposal creation is rejected BEFORE any DB mutation (blocked_budget + audit)
+    low_headers = _issue_user_token(client, budget=50)
+    low_uid = client.get("/api/v1/profile", headers=low_headers).json()["user_id"]
+    r_low = client.post(
+        "/api/v1/agent/chat",
+        headers=low_headers,
+        json={"message": f"Add 1 {dish_id} to my cart", "language": "en-IN"},
+    )
+    assert r_low.status_code == 200
+    b_low = r_low.json()
+    assert b_low["pending_actions"] == []
+    assert b_low["actions"][0]["status"] == "blocked_budget"
+    assert "BUDGET_EXCEEDED" in b_low["actions"][0]["detail"]
+    assert client.get("/api/v1/cart", headers=low_headers).json()["item_count"] == 0
+    with SessionLocal() as db:
+        low_logs = (
+            db.query(AuditLog)
+            .filter(AuditLog.actor_user_id == low_uid, AuditLog.action == "agent_proposal_budget_blocked")
+            .all()
+        )
+        assert len(low_logs) == 1
+        assert low_logs[0].outcome == "blocked"
+        assert low_logs[0].details_json["stage"] == "proposal_add_to_cart"
+        assert low_logs[0].details_json["budget"] == 50
+        assert low_logs[0].details_json["projected_total"] > 50
+
+    # 2. Update proposal creation is budget-checked before mutation
+    upd_headers = _issue_user_token(client, budget=5000)
+    upd_uid = client.get("/api/v1/profile", headers=upd_headers).json()["user_id"]
+    assert client.post("/api/v1/cart/items", headers=upd_headers, json={"dish_id": dish_id, "quantity": 1}).status_code == 200
+    upd_item = client.get("/api/v1/cart", headers=upd_headers).json()["items"][0]["id"]
+    assert client.patch("/api/v1/profile", headers=upd_headers, json={"default_budget": 400}).status_code == 200
+    with SessionLocal() as db:
+        u_upd = db.get(User, upd_uid)
+        with pytest.raises(HTTPException) as exc_info:
+            create_cart_proposal(db, u_upd, "update_cart_item", {"cart_item_id": upd_item, "quantity": 2})
+        assert exc_info.value.status_code == 422
+        assert str(exc_info.value.detail).startswith("BUDGET_EXCEEDED:")
+        upd_logs = (
+            db.query(AuditLog)
+            .filter(AuditLog.actor_user_id == upd_uid, AuditLog.action == "agent_proposal_budget_blocked")
+            .all()
+        )
+        assert len(upd_logs) == 1
+        assert upd_logs[0].details_json["stage"] == "proposal_update_cart_item"
+    assert client.get("/api/v1/cart", headers=upd_headers).json()["items"][0]["quantity"] == 1
+
+    # 3. Confirm-time budget block: proposal created while affordable, budget lowered before confirm
+    conf_headers = _issue_user_token(client, budget=5000)
+    conf_uid = client.get("/api/v1/profile", headers=conf_headers).json()["user_id"]
+    with SessionLocal() as db:
+        u_conf = db.get(User, conf_uid)
+        prop_conf = create_cart_proposal(db, u_conf, "add_to_cart", {"dish_id": dish_id, "quantity": 1})
+    assert client.patch("/api/v1/profile", headers=conf_headers, json={"default_budget": 50}).status_code == 200
+    r_confirm = client.post(f"/api/v1/agent/actions/{prop_conf['proposal_id']}/confirm", headers=conf_headers)
+    assert r_confirm.status_code == 422
+    assert r_confirm.json()["detail"].startswith("BUDGET_EXCEEDED:")
+    assert client.get("/api/v1/cart", headers=conf_headers).json()["item_count"] == 0
+    with SessionLocal() as db:
+        prop_row = db.get(AgentActionProposal, prop_conf["proposal_id"])
+        assert prop_row.status == "FAILED"
+        conf_logs = (
+            db.query(AuditLog)
+            .filter(AuditLog.actor_user_id == conf_uid, AuditLog.action == "agent_proposal_budget_blocked")
+            .all()
+        )
+        assert len(conf_logs) == 1
+        assert conf_logs[0].details_json["stage"] == "proposal_confirm_add_to_cart"
+
+    # 4. Deterministic checkout preview/place hard-blocks on budget with zero LLM/MCP calls
+    chk_headers = _issue_user_token(client, budget=5000)
+    chk_uid = client.get("/api/v1/profile", headers=chk_headers).json()["user_id"]
+    add = client.post("/api/v1/cart/items", headers=chk_headers, json={"dish_id": dish_id, "quantity": 1})
+    assert add.status_code == 200, add.text
+    expected_total = add.json()["total_amount"]
+    assert client.patch("/api/v1/profile", headers=chk_headers, json={"default_budget": 100}).status_code == 200
+    llm_before = dict(llm_calls)
+    mcp_before = list(mcp.calls)
+
+    for prompt, label in (("Preview my order.", "order_preview"), ("Place my order.", "place_order_proposal")):
+        r_chk = client.post("/api/v1/agent/chat", headers=chk_headers, json={"message": prompt})
+        assert r_chk.status_code == 200
+        b_chk = r_chk.json()
+        assert "BUDGET_EXCEEDED" in b_chk["reply"]
+        assert b_chk["checkout_preview"] is None
+        assert b_chk["pending_actions"] == []
+        assert b_chk["actions"][0]["tool"] == label
+        assert b_chk["actions"][0]["status"] == "blocked_budget"
+        assert "BUDGET_EXCEEDED" in b_chk["actions"][0]["detail"]
+    assert llm_calls == llm_before
+    assert mcp.calls == mcp_before
+    with SessionLocal() as db:
+        chk_logs = (
+            db.query(AuditLog)
+            .filter(AuditLog.actor_user_id == chk_uid, AuditLog.action == "budget_blocked")
+            .all()
+        )
+        assert {entry.details_json["stage"] for entry in chk_logs} == {"order_preview"}
+        assert len(chk_logs) == 2  # preview + fresh preview before the place proposal
+        assert all(entry.outcome == "blocked" for entry in chk_logs)
+
+    # 5. Place proposal: cancel leaves existing cart untouched; confirm blocked if budget dropped after proposal
+    assert client.patch("/api/v1/profile", headers=chk_headers, json={"default_budget": 5000}).status_code == 200
+    r_place = client.post("/api/v1/agent/chat", headers=chk_headers, json={"message": "Place my order."})
+    assert r_place.status_code == 200
+    place_prop = r_place.json()["pending_actions"][0]
+    assert place_prop["action"] == "place_order"
+    assert place_prop["preview_summary"]["total_amount"] == expected_total
+
+    r_cancel = client.post(f"/api/v1/agent/actions/{place_prop['proposal_id']}/cancel", headers=chk_headers)
+    assert r_cancel.status_code == 200
+    assert r_cancel.json()["status"] == "CANCELLED"
+    assert r_cancel.json()["cart"]["item_count"] == 1
+    with SessionLocal() as db:
+        assert db.query(Order).filter(Order.user_id == chk_uid).count() == 0
+
+    r_place2 = client.post("/api/v1/agent/chat", headers=chk_headers, json={"message": "Place my order."})
+    place_prop2 = r_place2.json()["pending_actions"][0]
+    assert client.patch("/api/v1/profile", headers=chk_headers, json={"default_budget": 100}).status_code == 200
+    r_conf_blocked = client.post(f"/api/v1/agent/actions/{place_prop2['proposal_id']}/confirm", headers=chk_headers)
+    assert r_conf_blocked.status_code == 422
+    assert r_conf_blocked.json()["detail"].startswith("BUDGET_EXCEEDED:")
+    assert client.get("/api/v1/cart", headers=chk_headers).json()["item_count"] == 1
+    with SessionLocal() as db:
+        row = db.get(AgentActionProposal, place_prop2["proposal_id"])
+        assert row.status == "FAILED"
+        assert db.query(Order).filter(Order.user_id == chk_uid).count() == 0
+        place_logs = (
+            db.query(AuditLog)
+            .filter(AuditLog.actor_user_id == chk_uid, AuditLog.action == "budget_blocked")
+            .all()
+        )
+        assert "order_place" in {entry.details_json["stage"] for entry in place_logs}
+    assert llm_calls == llm_before
+    assert mcp.calls == mcp_before
+
+
+def test_phase_e_checkout_high_value_requires_explicit_proposal_confirmation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    mcp = _PhaseEMcpAdapter(client)
+    llm_calls = {"count": 0}
+
+    def _unexpected_transport(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/ps":
+            return httpx.Response(200, json={"models": []})
+        llm_calls["count"] += 1
+        raise AssertionError("Deterministic checkout must not call the LLM")
+
+    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_transport))
+    monkeypatch.setattr(OllamaProvider, "_get_client", lambda self: mock_http)
+    _enable_phase_e(monkeypatch, mcp)
+
+    headers = _issue_user_token(client, diet="veg", allergens=[], budget=5000)
+    uid = client.get("/api/v1/profile", headers=headers).json()["user_id"]
+    # 10 x D0001 Mysore Masala Dosa = 3430 > 2000 high-value threshold, within 5000 budget
+    add = client.post("/api/v1/cart/items", headers=headers, json={"dish_id": "D0001", "quantity": 10})
+    assert add.status_code == 200, add.text
+    expected_total = add.json()["total_amount"]
+    assert add.json()["requires_high_value_ack"] is True
+
+    r_preview = client.post("/api/v1/agent/chat", headers=headers, json={"message": "Preview my order."})
+    assert r_preview.status_code == 200
+    pv = r_preview.json()
+    assert pv["checkout_preview"]["requires_high_value_ack"] is True
+    assert pv["checkout_preview"]["total_amount"] == expected_total
+    assert pv["pending_actions"] == []
+    with SessionLocal() as db:
+        assert db.query(Order).filter(Order.user_id == uid).count() == 0
+
+    r_place = client.post("/api/v1/agent/chat", headers=headers, json={"message": "Place my order."})
+    assert r_place.status_code == 200
+    pl = r_place.json()
+    prop = pl["pending_actions"][0]
+    assert prop["action"] == "place_order"
+    assert prop["preview_summary"]["requires_high_value_ack"] is True
+    assert prop["preview_summary"]["high_value_threshold"] == settings.HIGH_VALUE_ORDER_THRESHOLD
+    with SessionLocal() as db:
+        assert db.query(Order).filter(Order.user_id == uid).count() == 0
+
+    conf = client.post(f"/api/v1/agent/actions/{prop['proposal_id']}/confirm", headers=headers)
+    assert conf.status_code == 200, conf.text
+    body = conf.json()
+    assert body["status"] == "EXECUTED"
+    order_id = body["result"]["order_id"]
+    with SessionLocal() as db:
+        orders = db.query(Order).filter(Order.user_id == uid).all()
+        assert len(orders) == 1
+        assert orders[0].id == order_id
+        assert orders[0].total_amount == expected_total
+        assert orders[0].total_amount > settings.HIGH_VALUE_ORDER_THRESHOLD
+    assert llm_calls["count"] == 0
+    assert mcp.calls == []

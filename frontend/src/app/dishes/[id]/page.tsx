@@ -8,7 +8,7 @@ import { AppShell } from "@/components/AppShell";
 import { DietBadge, ErrorBanner, SafetyBadge } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { getCuisineImage } from "@/lib/cuisine-art";
+import { getCuisinePhoto } from "@/lib/cuisine-art";
 
 interface DishDetail {
   id: string;
@@ -97,7 +97,7 @@ export default function DishDetailPage() {
           <div className="card-surface rounded-2xl overflow-hidden flex flex-col">
             <div className="relative h-44 w-full bg-stone-100 dark:bg-stone-900">
               <img
-                src={getCuisineImage(rest?.cuisine)}
+                src={getCuisinePhoto(rest?.cuisine)}
                 alt={rest?.cuisine || "Cuisine illustration"}
                 className="w-full h-full object-cover"
               />

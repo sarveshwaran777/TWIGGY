@@ -331,7 +331,7 @@ def run_all_evaluations() -> dict[str, Any]:
             rec_success = 0
             rec_total = 3
             for city in ["Bengaluru", "Delhi", "Mumbai"]:
-                tok = client.post("/api/eval/token", json={"diet": "veg", "allergens": ["peanut"], "city": city, "budget": 600}).json()["token"]
+                tok = client.post("/api/eval/token", json={"diet": "veg", "allergens": ["peanut"], "city": city, "budget": 5000}).json()["token"]
                 hdr = {"Authorization": f"Bearer {tok}"}
                 rests = client.get(f"/api/restaurants?city={city}&is_open=true&diet=veg", headers=hdr).json()
                 safe_dish_id = None

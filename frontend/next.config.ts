@@ -3,6 +3,7 @@ import path from "node:path";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  devIndicators: false,
   outputFileTracingRoot: path.join(__dirname),
   webpack: (config) => {
     // Prevent webpack from walking above frontend/node_modules into host user profile directories

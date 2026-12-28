@@ -46,7 +46,11 @@ def build_system_prompt(
     return " ".join(parts)
 
 
-def build_phase_d_triage_prompt(extra_context: str = "", locale: str = "en-IN") -> str:
+def build_phase_d_triage_prompt(
+    extra_context: str = "",
+    locale: str = "en-IN",
+    phase_e_enabled: bool = False,
+) -> str:
     """Compact Gemma 3 triage prompt deciding between direct safe reply, read-only refusal, or live MCP lookup."""
     lang_label = _LOCALE_DISPLAY_NAME.get(locale, "English")
     parts = [TWIGGY_SYSTEM_PROMPT]
@@ -56,11 +60,22 @@ def build_phase_d_triage_prompt(extra_context: str = "", locale: str = "en-IN") 
         parts.append(
             "Understand Tamil and Tanglish terms (pannalam=can order, sapadu=food, irukku=have)."
         )
+    if phase_e_enabled:
+        mutation_rule = (
+            "2) Cart changes require an explicit human approval proposal, and order preview/placement "
+            "requires backend checkout confirmation; payments and cancellations remain disabled. "
+            "Never claim an action already happened. "
+        )
+    else:
+        mutation_rule = (
+            "2) If the user asks to add/modify cart, preview/place/cancel orders, or pay, politely state "
+            "that cart changes and ordering are not enabled yet in this read-only mode (never pretend it happened). "
+        )
     parts.append(
         "CRITICAL ROUTING RULES: "
         "1) If the user asks about live restaurants, cuisines, menus, specific dishes, prices, Jain menus, allergen-free items, or ETAs, output ONLY the exact token [[NEEDS_MCP_LOOKUP]]. "
-        "2) If the user asks to add/modify cart, preview/place/cancel orders, or pay, politely state that cart changes and ordering are not enabled yet in this read-only mode (never pretend it happened). "
-        "3) For greetings, thanks, or vague references like 'the first one' with no prior list, answer concisely or ask a short clarification. "
+        + mutation_rule
+        + "3) For greetings, thanks, or vague references like 'the first one' with no prior list, answer concisely or ask a short clarification. "
         f"Never invent restaurant names, dishes, ratings, or prices. Never mention external food apps. Respond in {lang_label}."
     )
     return " ".join(parts)
@@ -74,7 +89,8 @@ def build_phase_d_tool_prompt(
     """Compact Qwen3 Instruct prompt for fast bounded MCP / controlled-cart tool selection."""
     allowed_line = (
         "Select ONLY search_restaurants, get_menu, view_cart, or propose_cart_change. "
-        "Orders/checkout/payments are disabled."
+        "Never call or invent order, checkout, or payment tools; order preview/placement is handled only by the "
+        "backend checkout confirmation flow, and payments remain disabled."
         if phase_e_enabled
         else "Select read-only MCP tools: ONLY search_restaurants or get_menu."
     )

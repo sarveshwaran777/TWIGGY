@@ -1,10 +1,10 @@
-import { GenieWorkspace } from "@/components/GenieWorkspace";
+import { redirect } from "next/navigation";
 
 export default async function GenieSessionPage({
   params,
 }: {
   params: Promise<{ sessionId: string }>;
 }) {
-  const { sessionId } = await params;
-  return <GenieWorkspace initialSessionId={sessionId} />;
+  await params;
+  redirect("/twiggy");
 }

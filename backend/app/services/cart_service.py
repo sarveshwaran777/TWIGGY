@@ -11,6 +11,11 @@ from app.models.auth import User, UserProfile
 from app.models.catalog import Dish, Restaurant
 from app.models.commerce import Cart, CartItem
 from app.schemas.commerce import CartAddItemRequest, CartItemOut, CartOut, CartUpdateItemRequest
+from app.services.budget_service import (
+    enforce_budget,
+    projected_total_after_add,
+    projected_total_after_update,
+)
 
 
 def get_or_create_active_cart(db: Session, user_id: str, orchestration_session_id: str | None = None) -> Cart:
@@ -186,6 +191,41 @@ def add_item_to_cart(db: Session, user: User, req: CartAddItemRequest) -> CartOu
             ),
         )
 
+    active_cart = (
+        db.query(Cart)
+        .filter(Cart.user_id == user.id, Cart.status == "ACTIVE")
+        .order_by(Cart.created_at.desc())
+        .first()
+    )
+    if active_cart and active_cart.restaurant_id and active_cart.restaurant_id != restaurant.id:
+        existing_count = db.query(CartItem).filter(CartItem.cart_id == active_cart.id).count()
+        if existing_count > 0 and not req.replace_existing_restaurant_cart:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Cart already contains items from restaurant {active_cart.restaurant_id}. "
+                    "Clear cart or use multi-restaurant planning to order from multiple restaurants."
+                ),
+            )
+
+    # Budget guardrail: compute the projected payable total BEFORE mutating the cart.
+    projected_total, _ = projected_total_after_add(
+        db,
+        user,
+        dish,
+        req.quantity,
+        replace_existing_restaurant_cart=req.replace_existing_restaurant_cart,
+    )
+    enforce_budget(
+        db,
+        user,
+        projected_total,
+        stage="cart_add",
+        resource_type="cart",
+        resource_id=active_cart.id if active_cart else None,
+        details={"dish_id": dish.id, "quantity": req.quantity, "restaurant_id": restaurant.id},
+    )
+
     cart = get_or_create_active_cart(db, user.id, orchestration_session_id=req.orchestration_session_id)
     if cart.restaurant_id and cart.restaurant_id != restaurant.id:
         existing_count = db.query(CartItem).filter(CartItem.cart_id == cart.id).count()
@@ -249,6 +289,20 @@ def update_cart_item(db: Session, user: User, item_id: str, req: CartUpdateItemR
 
     old_qty = item.quantity
     dish_id = item.dish_id
+
+    # Budget guardrail: compute projected payable total BEFORE mutating the item (removals are always allowed).
+    if req.quantity > 0:
+        projected_total, _ = projected_total_after_update(db, user, item, req.quantity)
+        enforce_budget(
+            db,
+            user,
+            projected_total,
+            stage="cart_update",
+            resource_type="cart",
+            resource_id=cart.id,
+            details={"cart_item_id": item_id, "dish_id": dish_id, "new_quantity": req.quantity},
+        )
+
     if req.quantity == 0:
         db.delete(item)
         db.flush()

@@ -3,14 +3,21 @@ import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
 
 export const metadata: Metadata = {
-  title: "Twiggy Genie — Intelligence Layer for AI-Native Food Commerce",
-  description:
-    "Multi-agent, safety-first AI food commerce platform powered by MCP, Allergy Shield, and deterministic transactional security.",
+  title: "Twiggy — Delicious Food & Safe Ordering",
+  description: "Explore local kitchens, personalized allergy-checked dishes, and fast delivery.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Outfit:wght@500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body className="font-sans antialiased">
         <AuthProvider>{children}</AuthProvider>
       </body>

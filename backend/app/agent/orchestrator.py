@@ -47,10 +47,16 @@ from app.agent.registry import (
     phase_e_registry,
     tool_registry,
 )
-from app.agent.services.approvals import create_cart_proposal, list_pending_proposals
+from app.agent.services.approvals import (
+    create_cart_proposal,
+    create_checkout_proposal,
+    list_pending_proposals,
+)
 from app.agent.services.conversations import append_message, get_or_create_conversation
 from app.innovations.food_intelligence import decompose_intent, detect_language
 from app.models.auth import User
+from app.schemas.commerce import OrderPreviewRequest
+from app.services.order_service import preview_order
 
 
 import re
@@ -60,9 +66,35 @@ _ORDER_PAYMENT_MUTATION_RE = re.compile(
     r"\b("
     r"(?:place|submit|confirm|cancel|complete)\s+(?:my\s+|the\s+)?order\b"
     r"|preview\s+(?:my\s+|the\s+)?order\b"
+    r"|review\s+(?:my\s+|the\s+)?order\b"
     r"|checkout\s+now\b"
+    r"|start\s+checkout\b"
+    r"|proceed\s+to\s+checkout\b"
     r"|pay\s+(?:now|online|with\s+(?:upi|card))\b"
     r")\b",
+    re.IGNORECASE,
+)
+_ORDER_PREVIEW_INTENT_RE = re.compile(
+    r"\b(?:preview|review)\b[^.!?\n]{0,30}\b(?:my\s+|the\s+)?(?:order|checkout|bill|cart)\b"
+    r"|\b(?:show|display|check)\b[^.!?\n]{0,25}\b(?:my\s+|the\s+)?"
+    r"(?:order\s+(?:summary|bill|total|preview)|checkout\s+(?:summary|preview)|bill\s+summary|cart\s+(?:total|bill))\b"
+    r"|\border\s+preview\b|\bcheckout\s+preview\b",
+    re.IGNORECASE,
+)
+_ORDER_PLACE_INTENT_RE = re.compile(
+    r"\b(?:place|submit|confirm|complete)\s+(?:my\s+|the\s+)?order\b"
+    r"|\b(?:checkout\s+now|start\s+checkout|proceed\s+to\s+checkout|continue\s+to\s+checkout|checkout\s+my\s+cart)\b"
+    r"|\bplace\s+(?:it|this|my\s+cart)\b"
+    r"|\bconfirm\s+and\s+(?:place|order)\b",
+    re.IGNORECASE,
+)
+_ORDER_CANCEL_INTENT_RE = re.compile(
+    r"\bcancel\b[^.!?\n]{0,40}\border\b|\border\b[^.!?\n]{0,20}\bcancel\b",
+    re.IGNORECASE,
+)
+_PAYMENT_INTENT_RE = re.compile(
+    r"\b(?:pay|payment|payments|upi|card|wallet|netbanking|net\s+banking|refund|checkout\s+and\s+pay)\b"
+    r"|\bpay\s+(?:now|online)\b",
     re.IGNORECASE,
 )
 _CART_MUTATION_RE = re.compile(
@@ -600,6 +632,25 @@ class TwiggyAgent:
         return False
 
     @staticmethod
+    def _order_checkout_intent(message: str) -> Optional[str]:
+        """Classify deterministic backend-only checkout intents (payments/cancellation stay disabled)."""
+        text = (message or "").strip()
+        if not text:
+            return None
+        low = text.lower()
+        if _PAYMENT_INTENT_RE.search(text) or re.search(r"\bpay\b", low):
+            return "payment"
+        if _ORDER_CANCEL_INTENT_RE.search(text):
+            return "cancel_order"
+        if _ORDER_PREVIEW_INTENT_RE.search(text):
+            return "preview_order"
+        if _ORDER_PLACE_INTENT_RE.search(text):
+            return "place_order"
+        if _ORDER_PAYMENT_MUTATION_RE.search(text):
+            return "place_order"
+        return None
+
+    @staticmethod
     def _requires_live_catalog_lookup(message: str, phase_e_enabled: bool = False) -> bool:
         text = message or ""
         if _ORDER_PAYMENT_MUTATION_RE.search(text):
@@ -693,12 +744,18 @@ class TwiggyAgent:
         if "order" in low or "checkout" in low or "pay" in low:
             if phase_e_enabled:
                 if locale == "ta-IN":
-                    return "ஆர்டர் செய்தல், preview மற்றும் கட்டண வசதி இன்னும் செயல்படுத்தப்படவில்லை. ஆனால் கார்ட்டில் உணவுகளைச் சேர்க்க, மாற்ற அல்லது பார்க்க நான் உதவ முடியும்."
+                    return (
+                        "கட்டணம் மற்றும் ஆர்டர் ரத்து செய்யும் வசதிகள் Phase F வரை செயல்படுத்தப்படவில்லை. "
+                        "ஆர்டரை preview செய்து, உங்கள் தனிப்பட்ட உறுதிப்படுத்தலுடன் மட்டுமே place செய்யலாம்."
+                    )
                 if locale == "hi-IN":
-                    return "ऑर्डर प्लेस करना, चेकआउट या पेमेंट अभी सक्षम नहीं है। हालांकि मैं आपके कार्ट में डिश जोड़ने, बदलने या देखने में मदद कर सकता हूँ।"
+                    return (
+                        "भुगतान और ऑर्डर रद्द करने की सुविधा Phase F तक सक्षम नहीं है। "
+                        "आप ऑर्डर का preview देख सकते हैं और स्पष्ट पुष्टि के बाद ही ऑर्डर place कर सकते हैं।"
+                    )
                 return (
-                    "Order preview, placement, cancellation, and payment operations are disabled until Phase F. "
-                    "Right now I can help you search restaurants, view menus, and propose verified cart changes with your confirmation."
+                    "Payment collection and order cancellation are disabled until Phase F. "
+                    "You can ask me to preview your order or create an order-confirmation proposal that you explicitly approve before placement."
                 )
             if locale == "ta-IN":
                 return "தற்போது இந்த read-only நிலையில் ஆர்டர் செய்தல் மற்றும் கட்டண வசதி செயல்படுத்தப்படவில்லை. உணவகங்கள் மற்றும் உணவுப் பட்டியலைத் தேட நான் உதவ முடியும்."
@@ -1099,6 +1156,119 @@ class TwiggyAgent:
             else self._phase_d_registry
         )
 
+        # Step 0a (Phase E / F-04): Deterministic backend-only checkout preview + HITL place-order proposal.
+        # Raw order/payment tools are never exposed to the LLM; Phase E's exact 4-tool allowlist stays intact.
+        if phase_e_enabled and db is not None:
+            order_intent = self._order_checkout_intent(message)
+            if order_intent in {"preview_order", "place_order"}:
+                tool_label = "order_preview" if order_intent == "preview_order" else "place_order_proposal"
+                if status_callback:
+                    maybe_chk = status_callback("executing", {"tool": tool_label})
+                    if asyncio.iscoroutine(maybe_chk):
+                        await maybe_chk
+                checkout_preview_payload: Optional[Dict[str, Any]] = None
+                checkout_actions: List[Dict[str, Any]] = []
+                checkout_pending: List[Dict[str, Any]] = []
+                checkout_reply = ""
+                try:
+                    preview = preview_order(db, user, OrderPreviewRequest())
+                    checkout_preview_payload = preview.model_dump(mode="json")
+                    item_count = sum(int(i.quantity) for i in preview.items)
+                    if order_intent == "preview_order":
+                        checkout_actions.append(
+                            {
+                                "tool": "order_preview",
+                                "status": "ok",
+                                "confirmation_id": preview.confirmation_id,
+                                "total_amount": preview.total_amount,
+                                "requires_high_value_ack": preview.requires_high_value_ack,
+                            }
+                        )
+                        checkout_reply = (
+                            f"Order preview for {preview.restaurant_name}: {item_count} item(s), "
+                            f"subtotal Rs {preview.subtotal}, tax Rs {preview.tax_amount}, "
+                            f"delivery fee Rs {preview.delivery_fee}, discount Rs {preview.discount_amount}, "
+                            f"total payable Rs {preview.total_amount} (ETA {preview.eta_minutes} min). "
+                            f"Allergy Shield: {preview.safety_status}; cross-contamination status UNKNOWN. "
+                            "No order has been placed. Say 'Place my order' to create an explicit confirmation proposal."
+                        )
+                        if preview.requires_high_value_ack:
+                            checkout_reply += (
+                                f" High-value order: total exceeds Rs {preview.high_value_threshold}, "
+                                "so extra explicit approval is required."
+                            )
+                    else:
+                        prop = create_checkout_proposal(
+                            db=db,
+                            user=user,
+                            preview=preview,
+                            conversation_id=conversation_id,
+                        )
+                        checkout_pending.append(prop)
+                        checkout_actions.append(
+                            {
+                                "tool": "propose_checkout",
+                                "action": "place_order",
+                                "status": "confirmation_required",
+                                "proposal_id": prop["proposal_id"],
+                                "confirmation_id": preview.confirmation_id,
+                                "total_amount": preview.total_amount,
+                                "requires_high_value_ack": preview.requires_high_value_ack,
+                                "preview_summary": prop["preview_summary"],
+                            }
+                        )
+                        checkout_reply = (
+                            f"Explicit confirmation required before placing your order at {preview.restaurant_name}. "
+                            f"Total payable Rs {preview.total_amount} for {item_count} item(s). "
+                            "No order has been placed yet. Please Confirm or Cancel the checkout proposal."
+                        )
+                        if preview.requires_high_value_ack:
+                            checkout_reply += (
+                                f" High-value order: total exceeds Rs {preview.high_value_threshold}; "
+                                "explicit approval is required to place it."
+                            )
+                except HTTPException as exc:
+                    checkout_preview_payload = None
+                    detail = str(exc.detail)
+                    if detail.startswith("BUDGET_EXCEEDED"):
+                        status_tag = "blocked_budget"
+                        checkout_reply = detail
+                    elif exc.status_code == 422:
+                        status_tag = "blocked_safety"
+                        checkout_reply = f"Checkout blocked: {detail}"
+                    elif exc.status_code == 400:
+                        status_tag = "empty_cart"
+                        checkout_reply = (
+                            "Your cart is empty. Add dishes to your cart first, then ask to preview or place your order."
+                        )
+                    else:
+                        status_tag = "rejected"
+                        checkout_reply = f"Checkout could not proceed: {detail}"
+                    checkout_actions.append(
+                        {"tool": tool_label, "status": status_tag, "detail": detail}
+                    )
+                return {
+                    "mode": "direct",
+                    "direct_reply": checkout_reply,
+                    "direct_provider": chat_provider,
+                    "chat_provider": chat_provider,
+                    "tool_provider": tool_provider,
+                    "fast_path": fast_path,
+                    "hardened_d2": hardened_d2,
+                    "phase_e_enabled": phase_e_enabled,
+                    "greeting_fast_path": False,
+                    "actions": checkout_actions,
+                    "recommendations": [],
+                    "recent_restaurants": recent_restaurants,
+                    "pending_actions": checkout_pending,
+                    "cart": None,
+                    "checkout_preview": checkout_preview_payload,
+                    "filtered_reasoning": False,
+                    "model_switches": model_switches,
+                    "tool_model_used": None,
+                    "tool_latency_ms": 0,
+                }
+
         # Step 0: Deterministic mutation guard (always refuse orders/payments; refuse cart mutations unless Phase E)
         if self._is_explicit_mutation_request(message, phase_e_enabled=phase_e_enabled):
             return {
@@ -1178,7 +1348,12 @@ class TwiggyAgent:
                 model_switches.append({"to": self._model_name(triage_provider), **sw1})
 
             triage_messages: List[Dict[str, Any]] = [
-                {"role": "system", "content": build_phase_d_triage_prompt(compact_summary, locale)},
+                {
+                    "role": "system",
+                    "content": build_phase_d_triage_prompt(
+                        compact_summary, locale, phase_e_enabled=phase_e_enabled
+                    ),
+                },
                 *history_slice,
                 {"role": "user", "content": message},
             ]
@@ -1438,7 +1613,13 @@ class TwiggyAgent:
                             + "\n</cart_proposal_pending>"
                         )
                     except HTTPException as prop_err:
-                        status_tag = "blocked_safety" if prop_err.status_code == 422 else "rejected"
+                        detail_str = str(prop_err.detail)
+                        if detail_str.startswith("BUDGET_EXCEEDED"):
+                            status_tag = "blocked_budget"
+                        elif prop_err.status_code == 422:
+                            status_tag = "blocked_safety"
+                        else:
+                            status_tag = "rejected"
                         actions_taken.append(
                             {
                                 "tool": tname,
@@ -1639,6 +1820,7 @@ class TwiggyAgent:
             "recent_restaurants": recent_restaurants,
             "pending_actions": pending_actions,
             "cart": cart_snapshot,
+            "checkout_preview": None,
             "tool_blocks": tool_blocks,
             "mcp_errors": mcp_errors,
             "filtered_reasoning": filtered_reasoning,
@@ -1853,7 +2035,7 @@ class TwiggyAgent:
             "recommendations": stage["recommendations"],
             "pending_actions": stage.get("pending_actions", []),
             "cart": stage.get("cart"),
-            "checkout_preview": None,
+            "checkout_preview": stage.get("checkout_preview"),
             "latency_ms": latency_ms,
             "estimated_cost_usd": 0.0,
         }
@@ -2068,7 +2250,7 @@ class TwiggyAgent:
                     "recommendations": stage["recommendations"],
                     "pending_actions": stage.get("pending_actions", []),
                     "cart": stage.get("cart"),
-                    "checkout_preview": None,
+                    "checkout_preview": stage.get("checkout_preview"),
                     "latency_ms": latency_ms,
                     "estimated_cost_usd": 0.0,
                 },

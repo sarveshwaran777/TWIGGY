@@ -1,5 +1,5 @@
-import { GenieWorkspace } from "@/components/GenieWorkspace";
+import { redirect } from "next/navigation";
 
 export default function GeniePage() {
-  return <GenieWorkspace />;
+  redirect("/twiggy");
 }

@@ -39,6 +39,31 @@ export interface TwiggyPendingProposal {
   expires_at: string;
 }
 
+export interface TwiggyCheckoutPreview {
+  confirmation_id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  items: Array<{
+    dish_id: string;
+    dish_name: string;
+    quantity: number;
+    unit_price: number;
+    line_total: number;
+  }>;
+  subtotal: number;
+  tax_amount: number;
+  delivery_fee: number;
+  discount_amount: number;
+  total_amount: number;
+  eta_minutes: number;
+  safety_status: string;
+  cross_contamination_status?: string;
+  requires_high_value_ack: boolean;
+  high_value_threshold?: number;
+  expires_at?: string;
+  disclaimer?: string;
+}
+
 export interface TwiggyMessage {
   id: string;
   role: "user" | "assistant";
@@ -51,6 +76,7 @@ export interface TwiggyMessage {
   actions?: Array<{ tool: string; status: string }>;
   recommendations?: TwiggyRecommendation[];
   pending_actions?: TwiggyPendingProposal[];
+  checkout_preview?: TwiggyCheckoutPreview | null;
 }
 
 export function useTwiggy() {
@@ -136,6 +162,7 @@ export function useTwiggy() {
         actions: Array<{ tool: string; status: string }>;
         recommendations: TwiggyRecommendation[];
         pending_actions: TwiggyPendingProposal[];
+        checkout_preview?: TwiggyCheckoutPreview | null;
         latency_ms: number;
       };
 
@@ -217,6 +244,7 @@ export function useTwiggy() {
           actions: finalData.actions,
           recommendations: finalData.recommendations,
           pending_actions: finalData.pending_actions,
+          checkout_preview: finalData.checkout_preview ?? null,
         });
 
         if (voiceEnabled && !spokenEarly && finalData.voice_summary) {
@@ -247,24 +275,49 @@ export function useTwiggy() {
     async (proposalId: string, decision: "confirm" | "cancel") => {
       try {
         setBusy(true);
-        const res = await apiFetch<{ proposal_id: string; status: string }>(`/api/v1/agent/actions/${proposalId}/${decision}`, {
+        const res = await apiFetch<{
+          proposal_id: string;
+          action?: string;
+          status: string;
+          result?: Record<string, unknown>;
+        }>(`/api/v1/agent/actions/${proposalId}/${decision}`, {
           method: "POST",
         });
-        setMessages((prev) =>
-          prev.map((m) => ({
+        const isCheckout = res.action === "place_order";
+        setMessages((prev) => {
+          const updated = prev.map((m) => ({
             ...m,
             pending_actions: (m.pending_actions || []).map((p) =>
               p.proposal_id === proposalId ? { ...p, status: res.status } : p
             ),
-          }))
-        );
+          }));
+          if (decision === "confirm" && isCheckout && res.status === "EXECUTED") {
+            const orderId = String(res.result?.order_id || "");
+            const total = res.result?.total_amount;
+            updated.push({
+              id: `order-${proposalId}-${Date.now()}`,
+              role: "assistant",
+              content:
+                `Order placed successfully. Order ID: ${orderId}` +
+                (total !== undefined ? ` · Total ₹${String(total)}` : "") +
+                ". You can track its status from Orders.",
+              language: "en-IN",
+              pending_actions: [],
+            });
+          }
+          return updated;
+        });
         await refreshCart();
         setStatusState("idle");
         setStatusLabel("Ready");
-        notify(
-          decision === "confirm" ? "Proposal confirmed and synced to your cart." : "Proposal cancelled cleanly.",
-          decision === "confirm" ? "success" : "info"
-        );
+        if (decision === "cancel") {
+          notify(isCheckout ? "Checkout cancelled. No order was placed." : "Proposal cancelled cleanly.", "info");
+        } else if (isCheckout) {
+          const orderId = String(res.result?.order_id || "");
+          notify(orderId ? `Order placed successfully (${orderId}).` : "Order placed successfully.", "success");
+        } else {
+          notify("Proposal confirmed and synced to your cart.", "success");
+        }
       } catch (e) {
         const errMsg = e instanceof Error ? e.message : "Action decision failed";
         const expired = /expired/i.test(errMsg);

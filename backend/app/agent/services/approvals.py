@@ -21,7 +21,17 @@ from app.models.agents_mcp import AuditLog
 from app.models.auth import User
 from app.models.catalog import Dish, Restaurant
 from app.models.commerce import Cart, CartItem
-from app.schemas.commerce import CartAddItemRequest, CartUpdateItemRequest
+from app.schemas.commerce import (
+    CartAddItemRequest,
+    CartUpdateItemRequest,
+    OrderPlaceRequest,
+    OrderPreviewResponse,
+)
+from app.services.budget_service import (
+    enforce_budget,
+    projected_total_after_add,
+    projected_total_after_update,
+)
 from app.services.cart_service import (
     add_item_to_cart,
     build_cart_response,
@@ -29,6 +39,7 @@ from app.services.cart_service import (
     get_or_create_active_cart,
     update_cart_item,
 )
+from app.services.order_service import place_order, preview_order
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -165,6 +176,20 @@ def create_cart_proposal(
                 _audit_proposal_rejection(db, user, action, msg, {"dish_id": dish.id, "existing_restaurant_id": existing_cart.restaurant_id})
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=msg)
 
+        projected_total, _ = projected_total_after_add(
+            db, user, dish, qty, replace_existing_restaurant_cart=replace_cart
+        )
+        enforce_budget(
+            db,
+            user,
+            projected_total,
+            stage="proposal_add_to_cart",
+            resource_type="agent_action_proposal",
+            resource_id=existing_cart.id if existing_cart else None,
+            details={"dish_id": dish.id, "quantity": qty, "restaurant_id": rest.id},
+            audit_action="agent_proposal_budget_blocked",
+        )
+
         preview_summary = {
             "dish_id": dish.id,
             "dish_name": dish.name,
@@ -205,6 +230,18 @@ def create_cart_proposal(
         if verdict["status"] != "PASS":
             _audit_proposal_rejection(db, user, action, verdict["reason"], {"cart_item_id": item.id, "dish_id": dish.id})
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=verdict["reason"])
+
+        projected_total, _ = projected_total_after_update(db, user, item, qty)
+        enforce_budget(
+            db,
+            user,
+            projected_total,
+            stage="proposal_update_cart_item",
+            resource_type="agent_action_proposal",
+            resource_id=item.cart_id,
+            details={"cart_item_id": item.id, "dish_id": dish.id, "new_quantity": qty},
+            audit_action="agent_proposal_budget_blocked",
+        )
 
         preview_summary = {
             "cart_item_id": item.id,
@@ -260,6 +297,113 @@ def create_cart_proposal(
                 resource_id=prop.id,
                 outcome="pending",
                 details_json={"action": action, "preview": preview_summary},
+            )
+        )
+        db.commit()
+        db.refresh(prop)
+
+    return {
+        "proposal_id": prop.id,
+        "action": prop.action,
+        "status": prop.status,
+        "arguments": prop.arguments,
+        "preview_summary": prop.preview_summary,
+        "idempotency_key": prop.idempotency_key,
+        "expires_at": _as_utc(prop.expires_at).isoformat(),
+    }
+
+
+def create_checkout_proposal(
+    db: Session,
+    user: User,
+    preview: OrderPreviewResponse,
+    conversation_id: Optional[str] = None,
+    idempotency_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Create a pending human-in-the-loop proposal to place a fresh, HMAC-signed order preview."""
+    idem_key = idempotency_key or _make_idempotency_key(
+        user.id, "place_order", {"confirmation_id": preview.confirmation_id}, preview.confirmation_id
+    )
+    existing = (
+        db.query(AgentActionProposal)
+        .filter(AgentActionProposal.user_id == user.id, AgentActionProposal.idempotency_key == idem_key)
+        .first()
+    )
+    if existing and existing.status == "PENDING" and _as_utc(existing.expires_at) > datetime.now(timezone.utc):
+        return {
+            "proposal_id": existing.id,
+            "action": existing.action,
+            "status": existing.status,
+            "arguments": existing.arguments,
+            "preview_summary": existing.preview_summary,
+            "idempotency_key": existing.idempotency_key,
+            "expires_at": _as_utc(existing.expires_at).isoformat(),
+        }
+
+    now = datetime.now(timezone.utc)
+    conf_expires = datetime.fromisoformat(preview.expires_at)
+    if conf_expires.tzinfo is None:
+        conf_expires = conf_expires.replace(tzinfo=timezone.utc)
+    expires_at = min(now + timedelta(seconds=agent_settings.TWIGGY_PROPOSAL_TTL_SECONDS), conf_expires)
+
+    arguments = {
+        "confirmation_id": preview.confirmation_id,
+        "cart_hash": preview.cart_hash,
+        "total_amount": preview.total_amount,
+        "requires_high_value_ack": preview.requires_high_value_ack,
+        # Clicking Confirm on a proposal whose preview explicitly flags a high-value total is the second approval.
+        "high_value_approved": bool(preview.requires_high_value_ack),
+    }
+    preview_summary = {
+        "confirmation_id": preview.confirmation_id,
+        "restaurant_id": preview.restaurant_id,
+        "restaurant_name": preview.restaurant_name,
+        "item_count": sum(int(i.quantity) for i in preview.items),
+        "items": [
+            {
+                "dish_id": i.dish_id,
+                "dish_name": i.dish_name,
+                "quantity": i.quantity,
+                "unit_price": i.unit_price,
+                "line_total": i.line_total,
+            }
+            for i in preview.items
+        ],
+        "subtotal": preview.subtotal,
+        "tax_amount": preview.tax_amount,
+        "delivery_fee": preview.delivery_fee,
+        "discount_amount": preview.discount_amount,
+        "total_amount": preview.total_amount,
+        "eta_minutes": preview.eta_minutes,
+        "delivery_address": preview.delivery_address,
+        "delivery_city": preview.delivery_city,
+        "safety_status": preview.safety_status,
+        "cross_contamination_status": preview.cross_contamination_status,
+        "requires_high_value_ack": preview.requires_high_value_ack,
+        "high_value_threshold": preview.high_value_threshold,
+        "confirmation_expires_at": preview.expires_at,
+    }
+    prop = AgentActionProposal(
+        id=str(uuid.uuid4()),
+        user_id=user.id,
+        conversation_id=conversation_id,
+        action="place_order",
+        arguments=arguments,
+        preview_summary=preview_summary,
+        status="PENDING",
+        idempotency_key=idem_key,
+        expires_at=expires_at,
+    )
+    with locked_transaction(db):
+        db.add(prop)
+        db.add(
+            AuditLog(
+                actor_user_id=user.id,
+                action="agent_proposal_created",
+                resource_type="agent_action_proposal",
+                resource_id=prop.id,
+                outcome="pending",
+                details_json={"action": "place_order", "preview": preview_summary},
             )
         )
         db.commit()
@@ -338,6 +482,58 @@ def confirm_proposal(db: Session, user: User, proposal_id: str) -> Dict[str, Any
         db.flush()
 
         try:
+            if prop.action == "place_order":
+                confirmation_id = str(prop.arguments.get("confirmation_id") or "").strip()
+                if not confirmation_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Checkout proposal is missing confirmation_id",
+                    )
+                order_out = place_order(
+                    db,
+                    user,
+                    OrderPlaceRequest(
+                        confirmation_id=confirmation_id,
+                        approved=True,
+                        high_value_approved=bool(prop.arguments.get("high_value_approved"))
+                        or bool(prop.preview_summary.get("requires_high_value_ack")),
+                    ),
+                )
+                # place_order commits internally, so reload the proposal row before finalizing it.
+                prop = db.get(AgentActionProposal, proposal_id)
+                assert prop is not None
+                prop.status = "EXECUTED"
+                prop.decided_at = datetime.now(timezone.utc)
+                prop.result_json = {
+                    "order_id": order_out.id,
+                    "status": order_out.status,
+                    "total_amount": order_out.total_amount,
+                    "order": order_out.model_dump(),
+                }
+                db.add(
+                    AuditLog(
+                        actor_user_id=user.id,
+                        action="agent_proposal_confirmed",
+                        resource_type="agent_action_proposal",
+                        resource_id=prop.id,
+                        outcome="executed",
+                        details_json={
+                            "action": prop.action,
+                            "order_id": order_out.id,
+                            "total_amount": order_out.total_amount,
+                        },
+                    )
+                )
+                db.commit()
+                return {
+                    "proposal_id": prop.id,
+                    "action": prop.action,
+                    "status": prop.status,
+                    "cart": None,
+                    "result": prop.result_json,
+                    "decided_at": _as_utc(prop.decided_at).isoformat(),
+                }
+
             if prop.action == "add_to_cart":
                 dish_id = str(prop.arguments.get("dish_id") or "")
                 qty = int(prop.arguments.get("quantity") or 1)
@@ -364,6 +560,26 @@ def confirm_proposal(db: Session, user: User, proposal_id: str) -> Dict[str, Any
                 )
                 if verdict["status"] != "PASS":
                     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=verdict["reason"])
+
+                projected_total, _ = projected_total_after_add(
+                    db,
+                    user,
+                    dish,
+                    qty,
+                    replace_existing_restaurant_cart=bool(
+                        prop.arguments.get("replace_existing_restaurant_cart", True)
+                    ),
+                )
+                enforce_budget(
+                    db,
+                    user,
+                    projected_total,
+                    stage="proposal_confirm_add_to_cart",
+                    resource_type="agent_action_proposal",
+                    resource_id=prop.id,
+                    details={"dish_id": dish.id, "quantity": qty},
+                    audit_action="agent_proposal_budget_blocked",
+                )
 
                 cart_out = add_item_to_cart(
                     db,
@@ -403,6 +619,18 @@ def confirm_proposal(db: Session, user: User, proposal_id: str) -> Dict[str, Any
                 )
                 if verdict["status"] != "PASS":
                     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=verdict["reason"])
+
+                projected_total, _ = projected_total_after_update(db, user, item, qty)
+                enforce_budget(
+                    db,
+                    user,
+                    projected_total,
+                    stage="proposal_confirm_update_cart_item",
+                    resource_type="agent_action_proposal",
+                    resource_id=prop.id,
+                    details={"cart_item_id": item.id, "dish_id": dish.id, "new_quantity": qty},
+                    audit_action="agent_proposal_budget_blocked",
+                )
 
                 cart_out = update_cart_item(
                     db,
@@ -480,13 +708,25 @@ def cancel_proposal(db: Session, user: User, proposal_id: str) -> Dict[str, Any]
             )
         )
         db.commit()
-        cart = get_or_create_active_cart(db, user.id)
-        cart_out = build_cart_response(db, user, cart)
+        if prop.action == "place_order":
+            # Cancelling a checkout proposal must never create a brand-new empty cart as a side effect.
+            active_cart = (
+                db.query(Cart)
+                .filter(Cart.user_id == user.id, Cart.status == "ACTIVE")
+                .order_by(Cart.created_at.desc())
+                .first()
+            )
+            cart_payload = (
+                build_cart_response(db, user, active_cart).model_dump() if active_cart is not None else None
+            )
+        else:
+            cart = get_or_create_active_cart(db, user.id)
+            cart_payload = build_cart_response(db, user, cart).model_dump()
         return {
             "proposal_id": prop.id,
             "action": prop.action,
             "status": prop.status,
-            "cart": cart_out.model_dump(),
+            "cart": cart_payload,
             "result": prop.result_json,
             "decided_at": _as_utc(prop.decided_at).isoformat(),
         }

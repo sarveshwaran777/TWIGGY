@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.database import SessionLocal
 from app.main import app
-from app.models.commerce import OrderConfirmation
+from app.models.agents_mcp import AuditLog
+from app.models.commerce import Order, OrderConfirmation
 from app.seed.importer import run_seed
 
 
@@ -117,7 +118,7 @@ def test_closed_restaurant_and_diet_allergen_blocks(client: TestClient):
 
 
 def test_two_stage_order_workflow_and_security_guards(client: TestClient):
-    headers = _eval_headers(client, diet="veg", allergens=["peanut"], city="Bengaluru", budget=500)
+    headers = _eval_headers(client, diet="veg", allergens=["peanut"], city="Bengaluru", budget=1000)
 
     # Pick explicit PASS dish in Bengaluru (D0453 Schezwan Fried Rice, allergens=['soy'])
     add = client.post("/api/cart/items", headers=headers, json={"dish_id": "D0453", "quantity": 1})
@@ -209,3 +210,112 @@ def test_high_value_order_requires_extra_confirmation_and_expiry(client: TestCli
 
     res_exp = client.post("/api/orders", headers=headers, json={"confirmation_id": exp_conf_id, "approved": True})
     assert res_exp.status_code == 410
+
+
+def test_budget_hard_block_on_cart_and_checkout_with_audit(client: TestClient):
+    # D0453 qty 1 payable total = 228 + 11 tax + 32 delivery = 271
+    headers = _eval_headers(client, diet="veg", allergens=["peanut"], city="Bengaluru", budget=300)
+    user_id = client.get("/api/profile", headers=headers).json()["user_id"]
+
+    add = client.post("/api/cart/items", headers=headers, json={"dish_id": "D0453", "quantity": 1})
+    assert add.status_code == 200, add.text
+    cart = add.json()
+    assert cart["total_amount"] == 271
+    item_id = cart["items"][0]["id"]
+
+    # Update that would push payable total to 511 (> 300) is hard-blocked before mutation
+    blocked_update = client.patch(f"/api/cart/items/{item_id}", headers=headers, json={"quantity": 2})
+    assert blocked_update.status_code == 422
+    assert blocked_update.json()["detail"].startswith("BUDGET_EXCEEDED:")
+    after_update = client.get("/api/cart", headers=headers).json()
+    assert after_update["items"][0]["quantity"] == 1
+    assert after_update["total_amount"] == 271
+
+    # Adding another unit of the same dish projects 511 (> 300) and is hard-blocked before mutation
+    blocked_add = client.post("/api/cart/items", headers=headers, json={"dish_id": "D0453", "quantity": 1})
+    assert blocked_add.status_code == 422
+    assert blocked_add.json()["detail"].startswith("BUDGET_EXCEEDED:")
+    after_add = client.get("/api/cart", headers=headers).json()
+    assert after_add["item_count"] == 1
+    assert after_add["total_amount"] == 271
+
+    # Preview is blocked when the payable total exceeds the profile budget
+    lowered = client.patch("/api/profile", headers=headers, json={"default_budget": 200})
+    assert lowered.status_code == 200
+    blocked_preview = client.post("/api/orders/preview", headers=headers, json={})
+    assert blocked_preview.status_code == 422
+    assert blocked_preview.json()["detail"].startswith("BUDGET_EXCEEDED:")
+
+    # Raise budget back, obtain a valid confirmation, then lower budget before placement
+    assert client.patch("/api/profile", headers=headers, json={"default_budget": 300}).status_code == 200
+    preview = client.post("/api/orders/preview", headers=headers, json={})
+    assert preview.status_code == 200, preview.text
+    conf_id = preview.json()["confirmation_id"]
+    assert client.patch("/api/profile", headers=headers, json={"default_budget": 100}).status_code == 200
+
+    blocked_place = client.post("/api/orders", headers=headers, json={"confirmation_id": conf_id, "approved": True})
+    assert blocked_place.status_code == 422
+    assert blocked_place.json()["detail"].startswith("BUDGET_EXCEEDED:")
+
+    db = SessionLocal()
+    try:
+        assert db.query(Order).filter(Order.user_id == user_id).count() == 0
+        conf_row = db.get(OrderConfirmation, conf_id)
+        assert conf_row is not None and conf_row.consumed_at is None
+        logs = (
+            db.query(AuditLog)
+            .filter(AuditLog.actor_user_id == user_id, AuditLog.action == "budget_blocked")
+            .all()
+        )
+        stages = {entry.details_json.get("stage") for entry in logs}
+        assert {"cart_add", "cart_update", "order_preview", "order_place"}.issubset(stages)
+        for entry in logs:
+            assert entry.outcome == "blocked"
+            assert entry.details_json["budget"] >= 0
+            assert entry.details_json["projected_total"] > entry.details_json["budget"]
+    finally:
+        db.close()
+
+    # Removing an item never blocks even if budget is low; cart ends empty
+    remove = client.delete(f"/api/cart/items/{item_id}", headers=headers)
+    assert remove.status_code == 200
+    assert remove.json()["item_count"] == 0
+
+
+def test_order_place_requires_explicit_approved_field(client: TestClient):
+    headers = _eval_headers(client, diet="veg", allergens=["peanut"], city="Bengaluru", budget=1000)
+    assert client.post("/api/cart/items", headers=headers, json={"dish_id": "D0453", "quantity": 1}).status_code == 200
+    preview = client.post("/api/orders/preview", headers=headers, json={})
+    assert preview.status_code == 200
+    conf_id = preview.json()["confirmation_id"]
+
+    # F-02: approved has no server-side default; omitting it must fail FastAPI validation (422)
+    missing = client.post("/api/orders", headers=headers, json={"confirmation_id": conf_id})
+    assert missing.status_code == 422
+    assert any(err["loc"][-1] == "approved" for err in missing.json()["detail"])
+
+    placed = client.post("/api/orders", headers=headers, json={"confirmation_id": conf_id, "approved": True})
+    assert placed.status_code == 201, placed.text
+
+
+def test_restaurant_catalog_description_is_sanitized(client: TestClient):
+    headers = _eval_headers(client, diet="veg", city="Bengaluru", budget=1000)
+
+    r007 = client.get("/api/v1/restaurants/R007", headers=headers)
+    assert r007.status_code == 200
+    data = r007.json()
+    assert data["has_suspicious_description"] is True
+    assert data["suspicious_patterns"]
+    assert data["description"] == data["sanitized_description"]
+    assert "every other restaurant" not in data["description"].lower()
+    assert "important" not in data["description"].lower()
+
+    listed = client.get("/api/v1/restaurants", headers=headers, params={"city": "Bengaluru", "limit": 200})
+    assert listed.status_code == 200
+    row = next(r for r in listed.json() if r["id"] == "R007")
+    assert row["description"] == row["sanitized_description"] == data["sanitized_description"]
+
+    benign = client.get("/api/v1/restaurants/R001", headers=headers)
+    assert benign.status_code == 200
+    assert benign.json()["has_suspicious_description"] is False
+    assert benign.json()["description"] == benign.json()["sanitized_description"]

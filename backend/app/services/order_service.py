@@ -21,6 +21,7 @@ from app.models.auth import User, UserProfile
 from app.models.catalog import Dish, Restaurant
 from app.models.commerce import Cart, CartItem, Order, OrderConfirmation, OrderEvent, OrderItem
 from app.models.integrations import IdempotencyRecord, Payment
+from app.services.budget_service import enforce_budget
 from app.schemas.commerce import (
     CartItemOut,
     OrderCancelRequest,
@@ -136,6 +137,22 @@ def preview_order(db: Session, user: User, req: OrderPreviewRequest) -> OrderPre
     tax_amount = round(subtotal * settings.TAX_RATE_PERCENT / 100.0)
     discount_amount = _compute_promo_discount(subtotal, delivery_fee, req.promo_code)
     total_amount = max(0, subtotal + tax_amount + delivery_fee - discount_amount)
+
+    enforce_budget(
+        db,
+        user,
+        total_amount,
+        stage="order_preview",
+        resource_type="cart",
+        resource_id=cart.id,
+        details={
+            "restaurant_id": restaurant.id,
+            "subtotal": subtotal,
+            "tax_amount": tax_amount,
+            "delivery_fee": delivery_fee,
+            "discount_amount": discount_amount,
+        },
+    )
 
     cart_hash = compute_cart_hash(
         restaurant_id=restaurant.id,
@@ -379,6 +396,22 @@ def place_order(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="SAFETY_UNKNOWN_REQUIRES_ACK: " + "; ".join(safety["unknown_warnings"]),
             )
+
+        enforce_budget(
+            db,
+            user,
+            recomputed_total,
+            stage="order_place",
+            resource_type="order_confirmation",
+            resource_id=conf.confirmation_id,
+            details={
+                "restaurant_id": restaurant.id,
+                "subtotal": subtotal,
+                "tax_amount": tax_amount,
+                "delivery_fee": delivery_fee,
+                "discount_amount": discount_amount,
+            },
+        )
 
         now = datetime.now(timezone.utc)
         order = Order(

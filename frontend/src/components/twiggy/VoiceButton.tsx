@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Mic, MicOff } from "lucide-react";
+import { AudioLines, MicOff } from "lucide-react";
 
 export function VoiceButton({
   listening,
@@ -14,7 +14,7 @@ export function VoiceButton({
   language: string;
   onToggle: () => void;
 }) {
-  const label = listening
+  const titleLabel = listening
     ? "Listening..."
     : language === "ta-IN"
     ? "பேசுங்கள்"
@@ -27,15 +27,15 @@ export function VoiceButton({
       type="button"
       disabled={disabled}
       onClick={onToggle}
+      title={titleLabel}
       aria-label={listening ? "Stop voice input" : "Start voice command"}
-      className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition shrink-0 ${
+      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm transition disabled:opacity-50 ${
         listening
-          ? "bg-rose-600 text-white animate-pulse"
-          : "border border-stone-300 dark:border-stone-700 hover:border-purple-500 disabled:opacity-50"
+          ? "animate-pulse bg-gradient-to-br from-rose-500 to-fuchsia-600 text-white shadow-rose-500/30"
+          : "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-violet-500/30 hover:brightness-110"
       }`}
     >
-      {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-purple-600" />}
-      <span>{label}</span>
+      {listening ? <MicOff className="h-4 w-4" /> : <AudioLines className="h-4 w-4" />}
     </button>
   );
 }

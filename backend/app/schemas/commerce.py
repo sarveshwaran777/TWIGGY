@@ -129,7 +129,7 @@ class OrderPreviewResponse(BaseModel):
 
 class OrderPlaceRequest(BaseModel):
     confirmation_id: str = Field(min_length=8, max_length=48)
-    approved: bool = True
+    approved: bool = Field(...)
     high_value_approved: bool = False
     acknowledge_unknown_allergen: bool = False
 

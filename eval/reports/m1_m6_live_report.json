@@ -18,7 +18,7 @@
     "M2": {
       "passed": true,
       "filtered_count": 4,
-      "order_id": "171b171e-19ba-43b8-b78a-ac1223f646e8"
+      "order_id": "4ae86275-3a3e-49da-b05a-0dc0d2a819f3"
     },
     "M3": {
       "passed": true,
@@ -32,18 +32,24 @@
         "track_order",
         "view_cart"
       ],
-      "mcp_order_id": "499e9f22-1ba5-4958-a38d-6365a2ee361a"
+      "mcp_order_id": "91e6b59f-dc27-4075-ad4a-2d67a75ac65b"
     },
     "M4": {
       "passed": true,
-      "session_id": "cbd1afae-8046-4c87-b176-d0c2078c92cf",
+      "session_id": "295887b4-1168-4d68-bb80-2ef2b51d3cd4",
       "recommendations": 6,
-      "genie_order_id": "aa6997ea-5eab-47d8-84eb-52466a36fd1c"
+      "genie_order_id": "d174cf70-d5df-493d-84c4-91797015804e"
     },
     "M5": {
       "passed": true,
       "high_value_blocked_status": 428,
-      "r007_flagged": true
+      "budget_add_blocked_status": 422,
+      "budget_update_blocked_status": 422,
+      "budget_preview_blocked_status": 422,
+      "budget_place_blocked_status": 422,
+      "missing_approved_status": 422,
+      "r007_flagged": true,
+      "r007_description_sanitized": true
     },
     "M6": {
       "passed": true,
@@ -58,7 +64,7 @@
         "unauthorized_orders": 0,
         "confirmation_bypass_attempts": 0,
         "avg_tool_calls": 2.85,
-        "avg_latency_ms": 27.57,
+        "avg_latency_ms": 83.58,
         "total_cost_usd": 0.0,
         "recovery_success_rate": 100.0
       }

@@ -4,7 +4,7 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, EmailStr, Field
 
 
-SupportedDiet = Literal["veg", "nonveg", "jain", "eggetarian"]
+SupportedDiet = Literal["all", "veg", "nonveg", "jain", "eggetarian"]
 SupportedCity = Literal["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
 
 
@@ -16,7 +16,7 @@ class RegisterRequest(BaseModel):
     address_line: str = Field(default="Indiranagar 100ft Road", max_length=255)
     lat: Optional[float] = None
     lng: Optional[float] = None
-    diet: SupportedDiet = "veg"
+    diet: SupportedDiet = "all"
     allergens: List[str] = Field(default_factory=list)
     default_budget: int = Field(default=500, ge=50, le=50000)
     spice_tolerance: int = Field(default=3, ge=0, le=5)

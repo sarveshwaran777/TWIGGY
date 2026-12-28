@@ -272,7 +272,7 @@ export function TopNavbar({
 
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold uppercase text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      {profile.diet}
+                      {profile.diet === "all" ? "All Food" : profile.diet}
                     </span>
                     {profile.allergens.slice(0, 3).map((a) => (
                       <span

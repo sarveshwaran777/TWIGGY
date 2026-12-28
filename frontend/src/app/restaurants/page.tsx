@@ -4,8 +4,10 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Clock, MapPin, Search, ShieldAlert, Star } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { PostLoginFilterBar } from "@/components/PostLoginFilterBar";
 import { ErrorBanner } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { getCuisinePhoto } from "@/lib/cuisine-art";
 
 interface Restaurant {
@@ -25,10 +27,20 @@ interface Restaurant {
 
 const CITIES = ["", "Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const CUISINES = ["", "South Indian", "North Indian", "Chinese", "Biryani", "Street Food", "Healthy", "Desserts", "Seafood"];
+const DIET_FILTERS = [
+  { value: "", label: "Profile / All Diets" },
+  { value: "all", label: "All Food" },
+  { value: "veg", label: "Veg Only" },
+  { value: "nonveg", label: "Non-Veg" },
+  { value: "jain", label: "Jain" },
+  { value: "eggetarian", label: "Eggetarian" },
+];
 
 export default function RestaurantsPage() {
+  const { profile } = useAuth();
   const [city, setCity] = useState("");
   const [cuisine, setCuisine] = useState("");
+  const [dietFilter, setDietFilter] = useState("");
   const [search, setSearch] = useState("");
   const [minRating, setMinRating] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -39,7 +51,7 @@ export default function RestaurantsPage() {
   const [error, setError] = useState<string | null>(null);
   const didInit = useRef(false);
 
-  async function load(overrides?: { city?: string; cuisine?: string; search?: string }) {
+  async function load(overrides?: { city?: string; cuisine?: string; search?: string; diet?: string }) {
     setLoading(true);
     setError(null);
     try {
@@ -47,8 +59,10 @@ export default function RestaurantsPage() {
       const effCity = overrides?.city !== undefined ? overrides.city : city;
       const effCuisine = overrides?.cuisine !== undefined ? overrides.cuisine : cuisine;
       const effSearch = overrides?.search !== undefined ? overrides.search : search;
+      const effDiet = overrides?.diet !== undefined ? overrides.diet : dietFilter;
       if (effCity) qs.set("city", effCity);
       if (effCuisine) qs.set("cuisine", effCuisine);
+      if (effDiet) qs.set("diet", effDiet);
       if (effSearch) qs.set("search", effSearch);
       if (minRating) qs.set("min_rating", minRating);
       if (maxPrice) qs.set("max_price", maxPrice);
@@ -69,11 +83,13 @@ export default function RestaurantsPage() {
     const qCity = sp.get("city") || "";
     const qCuisine = sp.get("cuisine") || "";
     const qSearch = sp.get("search") || "";
+    const qDiet = sp.get("diet") || "";
     if (qCity) setCity(qCity);
     if (qCuisine) setCuisine(qCuisine);
     if (qSearch) setSearch(qSearch);
+    if (qDiet) setDietFilter(qDiet);
     didInit.current = true;
-    load({ city: qCity, cuisine: qCuisine, search: qSearch });
+    load({ city: qCity, cuisine: qCuisine, search: qSearch, diet: qDiet });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -81,7 +97,7 @@ export default function RestaurantsPage() {
     if (!didInit.current) return;
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [city, cuisine, minRating, maxPrice, maxEta, openOnly]);
+  }, [city, cuisine, dietFilter, minRating, maxPrice, maxEta, openOnly, profile?.diet, profile?.allergens?.join(",")]);
 
   return (
     <AppShell>
@@ -101,6 +117,8 @@ export default function RestaurantsPage() {
             </div>
           )}
         </div>
+
+        <PostLoginFilterBar />
 
         <form
           onSubmit={(e) => {
@@ -141,6 +159,16 @@ export default function RestaurantsPage() {
                 {CUISINES.filter(Boolean).map((c) => (
                   <option key={c} value={c}>
                     {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field-label">
+              Diet
+              <select value={dietFilter} onChange={(e) => setDietFilter(e.target.value)} className="input-field">
+                {DIET_FILTERS.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
                   </option>
                 ))}
               </select>

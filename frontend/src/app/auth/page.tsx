@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, KeyRound, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
-const DIETS = ["veg", "nonveg", "jain", "eggetarian"] as const;
+const DIETS = ["all", "veg", "nonveg", "jain", "eggetarian"] as const;
 const COMMON_ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish", "fish"];
 
 const SAFETY_POINTS = [
@@ -29,11 +29,21 @@ export default function AuthPage() {
   const [fullName, setFullName] = useState("");
   const [city, setCity] = useState(profile?.city || "Bengaluru");
   const [addressLine, setAddressLine] = useState(profile?.address_line || "Indiranagar 100ft Road");
-  const [diet, setDiet] = useState<"veg" | "nonveg" | "jain" | "eggetarian">(profile?.diet || "veg");
+  const [diet, setDiet] = useState<"all" | "veg" | "nonveg" | "jain" | "eggetarian">(profile?.diet || "all");
   const [allergens, setAllergens] = useState<string[]>(profile?.allergens || []);
   const [budget, setBudget] = useState<number>(profile?.default_budget || 500);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (profile) {
+      setCity(profile.city);
+      setAddressLine(profile.address_line);
+      setDiet(profile.diet);
+      setAllergens(profile.allergens);
+      setBudget(profile.default_budget);
+    }
+  }, [profile]);
 
   function toggleAllergen(alg: string) {
     setAllergens((prev) => (prev.includes(alg) ? prev.filter((a) => a !== alg) : [...prev, alg]));
@@ -51,8 +61,8 @@ export default function AuthPage() {
           token: null,
         });
         await loginWithToken(res.token);
-        notify("Signed in successfully.", "success");
-        router.push("/genie");
+        notify("Signed in cleanly. Choose your diet or food filters anytime below.", "success");
+        router.push("/twiggy");
       } else if (mode === "register") {
         const res = await apiFetch<{ token: string }>("/api/auth/register", {
           method: "POST",
@@ -62,24 +72,23 @@ export default function AuthPage() {
             full_name: fullName,
             city,
             address_line: addressLine,
-            diet,
-            allergens,
-            default_budget: budget,
+            diet: "all",
           },
           token: null,
         });
         await loginWithToken(res.token);
-        notify("Account created and signed in.", "success");
-        router.push("/genie");
+        notify("Account created! Pick your diet, allergens, or budget using the live filter bar.", "success");
+        router.push("/twiggy");
       } else {
+        const evalDiet = diet === "all" ? "veg" : diet;
         const res = await apiFetch<{ token: string }>("/api/eval/token", {
           method: "POST",
-          body: { diet, allergens, city, budget },
+          body: { diet: evalDiet, allergens, city, budget },
           token: null,
         });
         await loginWithToken(res.token);
         notify("Evaluation sandbox token activated.", "success");
-        router.push("/genie");
+        router.push("/twiggy");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
@@ -127,8 +136,7 @@ export default function AuthPage() {
               Your dietary rules travel with every order.
             </h1>
             <p className="mt-3 text-[13px] leading-relaxed text-white/70">
-              Set your city, diet, allergens, and budget once. Twiggy enforces them on every surface — before a dish is
-              suggested, added, or placed.
+              Sign in or create an account first. Decide your diet, allergens, and budget anytime afterward using the live filter bar across chat, restaurants, and menus.
             </p>
 
             <ul className="mt-7 flex flex-col gap-3">
@@ -163,7 +171,7 @@ export default function AuthPage() {
             <div className="eyebrow">Account</div>
             <h2 className="mt-2 font-display text-3xl font-extrabold tracking-tight">Welcome to Twiggy</h2>
             <p className="page-subtitle">
-              Sign in or create an account with your dietary preferences and city.
+              Sign in or create an account with your name, city, and address — choose diet filters after signing in.
             </p>
           </div>
 
@@ -213,7 +221,7 @@ export default function AuthPage() {
                   >
                     {DIETS.map((d) => (
                       <option key={d} value={d}>
-                        {d}
+                        {d === "all" ? "All Food (No Filter)" : d}
                       </option>
                     ))}
                   </select>
@@ -324,20 +332,42 @@ export default function AuthPage() {
               )}
 
               {mode === "register" && (
-                <label className="field-label">
-                  Full name
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Aarav Sharma"
-                    className="input-field"
-                  />
-                </label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="field-label">
+                    Full name
+                    <input
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Aarav Sharma"
+                      className="input-field"
+                    />
+                  </label>
+                  <label className="field-label">
+                    City
+                    <select value={city} onChange={(e) => setCity(e.target.value)} className="input-field">
+                      {CITIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field-label sm:col-span-2">
+                    Delivery address
+                    <input
+                      type="text"
+                      value={addressLine}
+                      onChange={(e) => setAddressLine(e.target.value)}
+                      placeholder="Indiranagar 100ft Road"
+                      className="input-field"
+                    />
+                  </label>
+                </div>
               )}
 
-              {mode !== "login" && (
+              {mode === "eval" && (
                 <>
                   <div className="grid gap-4 sm:grid-cols-3">
                     <label className="field-label">

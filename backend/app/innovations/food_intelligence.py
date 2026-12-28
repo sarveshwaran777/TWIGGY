@@ -169,16 +169,20 @@ def decompose_intent(
 
     # Diet override detection (Hindi + Tamil + Tanglish + English)
     diet = normalize_diet(profile_diet)
+    explicit_nonveg = bool(re.search(r"\bnon[- ]?veg\b|\basaivam\b|அசைவ(?:ம்)?|नॉन\s*वेज|मांसाहारी", lower))
     if re.search(r"\bjain\b|जैन|बिना\s*प्याज|लहसुन\s*रहित|\bbina\s*pyaz\b|சைவம்\s*பூண்டு\s*இல்லா", lower):
         diet = "jain"
     elif re.search(
         r"\b(vegetarian|veg\s+only|pure\s+veg|shakahari|shuddh\s*veg|saivam)\b|शाकाहारी|शुद्ध\s*शाकाहारी|\bवेज\b|(?<!அ)சைவ(?:ம்)?|சுத்த\s*சைவ(?:ம்)?",
         lower,
-    ) and not re.search(r"non[- ]?veg|नॉन\s*वेज|मांसाहारी|அசைவ(?:ம்)?|\basaivam\b", lower):
+    ) and not explicit_nonveg:
         if diet != "jain":
             diet = "veg"
     elif re.search(r"\beggetarian\b|एगिटेरियन|முட்டை\s*மட்டும்", lower):
-        diet = "eggetarian"
+        if diet not in {"jain", "veg"}:
+            diet = "eggetarian"
+    elif explicit_nonveg and diet == "all":
+        diet = "nonveg"
 
     # Allergen extraction from prompt (English + Hindi + Hinglish + Tamil + Tanglish)
     allergen_patterns = {
@@ -453,6 +457,7 @@ def decompose_intent(
         "dish_keywords": dish_keywords,
         "wants_top_rated": wants_top_rated,
         "wants_fastest": wants_fastest,
+        "wants_nonveg_focus": explicit_nonveg,
         "min_rating": min_rating,
         "requirements_summary": requirements_summary,
         "is_greeting": is_greeting,
@@ -626,12 +631,14 @@ def recommend_dishes(
         e_weight = 0.28 if intent.get("wants_fastest") else 0.20
         p_weight = 0.30 if not (intent.get("wants_top_rated") or intent.get("wants_fastest")) else 0.24
         b_weight = max(0.15, round(1.0 - (p_weight + e_weight + q_weight + 0.10), 2))
+        diet_focus_bonus = 0.18 if (intent.get("wants_nonveg_focus") and dish.veg_type == "nonveg") else 0.0
         total_score = (
             p_weight * pref_match
             + b_weight * price_suit
             + e_weight * eta_suit
             + q_weight * rest_quality
             + 0.10 * mem_score
+            + diet_focus_bonus
         )
 
         _, has_inj_patterns, sanitized_desc = rest_inspections[rest.id]

@@ -231,7 +231,7 @@ class McpSearchRestaurantsInput(BaseModel):
     max_price: Optional[int] = Field(default=None, ge=1, le=50000)
     max_eta: Optional[int] = Field(default=None, ge=5, le=180)
     is_open: Optional[bool] = None
-    limit: int = Field(default=5, ge=1, le=50)
+    limit: int = Field(default=10, ge=1, le=50)
 
     @field_validator("city", "cuisine", "search")
     @classmethod
@@ -477,7 +477,7 @@ def compact_catalog_for_llm(norm_output: Dict[str, Any]) -> Dict[str, Any]:
                 "eta_minutes": r["eta_minutes"],
                 "price_tier": _PRICE_TIER_LABELS.get(r["price_band"], f"tier {r['price_band']}/4"),
             }
-            for r in (norm_output.get("restaurants") or [])[:5]
+            for r in (norm_output.get("restaurants") or [])[:8]
         ]
         return {
             "tool": "search_restaurants",
@@ -498,7 +498,7 @@ def compact_catalog_for_llm(norm_output: Dict[str, Any]) -> Dict[str, Any]:
                 "cross_contamination_status": d["cross_contamination_status"],
                 "allergens": d["allergens"],
             }
-            for d in (norm_output.get("dishes") or [])[:8]
+            for d in (norm_output.get("dishes") or [])[:12]
         ]
         return {
             "tool": "get_menu",

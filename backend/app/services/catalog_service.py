@@ -162,10 +162,12 @@ def search_restaurants(
         query = query.filter(Restaurant.cuisine.ilike(f"%{cuisine.strip()}%"))
     if search:
         term = f"%{search.strip()}%"
+        dish_matching_rest_ids = db.query(Dish.restaurant_id).filter(Dish.name.ilike(term))
         query = query.filter(
             (Restaurant.name.ilike(term))
             | (Restaurant.cuisine.ilike(term))
             | (Restaurant.city.ilike(term))
+            | (Restaurant.id.in_(dish_matching_rest_ids))
         )
     if min_rating is not None:
         query = query.filter(Restaurant.rating >= min_rating)
@@ -174,7 +176,8 @@ def search_restaurants(
     if price_band is not None:
         query = query.filter(Restaurant.price_band <= price_band)
 
-    needs_dish_filter = bool(diet or exclude_allergens or max_price is not None)
+    eff_diet_param = None if (diet is not None and diet.strip().lower() == "all") else diet
+    needs_dish_filter = bool(eff_diet_param or exclude_allergens or max_price is not None)
     needs_python_slice = needs_dish_filter or (max_eta is not None)
     ordered_q = query.order_by(Restaurant.is_open.desc(), Restaurant.rating.desc())
     if not needs_python_slice:

@@ -40,7 +40,7 @@ class UserProfile(Base):
     city: Mapped[str] = mapped_column(String(64), nullable=False, default="Bengaluru", index=True)
     lat: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     lng: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    diet: Mapped[str] = mapped_column(String(24), nullable=False, default="veg")
+    diet: Mapped[str] = mapped_column(String(24), nullable=False, default="all")
     default_budget: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
     spice_tolerance: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     memory_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

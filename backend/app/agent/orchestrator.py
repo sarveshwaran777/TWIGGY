@@ -17,6 +17,7 @@ from app.agent.mcp_client import (
     McpAuthError,
     McpClientError,
     McpStreamableHttpClient,
+    McpUnavailableError,
     mcp_client,
 )
 from app.agent.prompts import (
@@ -43,6 +44,7 @@ from app.agent.registry import (
     PhaseDMcpReadOnlyRegistry,
     ToolValidationError,
     compact_catalog_for_llm,
+    normalize_mcp_output,
     phase_d_registry,
     phase_e_registry,
     tool_registry,
@@ -53,9 +55,12 @@ from app.agent.services.approvals import (
     list_pending_proposals,
 )
 from app.agent.services.conversations import append_message, get_or_create_conversation
-from app.innovations.food_intelligence import decompose_intent, detect_language
+from app.core.injection import inspect_untrusted_text
+from app.innovations.food_intelligence import decompose_intent, detect_language, recommend_dishes
 from app.models.auth import User
 from app.schemas.commerce import OrderPreviewRequest
+from app.services.cart_service import build_cart_response, get_or_create_active_cart
+from app.services.catalog_service import get_restaurant_menu, search_restaurants
 from app.services.order_service import preview_order
 
 
@@ -123,12 +128,18 @@ _EXPLICIT_MUTATION_RE = re.compile(
 )
 _LIVE_CATALOG_HINT_RE = re.compile(
     r"(?:\b("
-    r"restaurant|restaurants|menu|dishes|dish|food\s+without|without\s+peanuts|"
-    r"jain|find\s+(?:veg|vegetarian|nonveg|jain|eggetarian|spicy|food|restaurants|dishes)|"
-    r"show\s+(?:me\s+)?(?:veg|vegetarian|dishes|menu|restaurants)|"
-    r"under\s*₹?\s*\d+|less\s+than\s*₹?\s*\d+|this\s+restaurant|"
-    r"sapadu|biryani|dosa|idli|paneer"
-    r")\b|உணவகம்|உணவு|உணவுகள்|சைவ\s*உணவு)",
+    r"restaurant|restaurants|menu|menus|dishes|dish|food\s+without|without\s+\w+|allerg\w*|"
+    r"jain|find\s+(?:veg|vegetarian|non[- ]?veg|jain|eggetarian|spicy|mild|food|restaurants|dishes)|"
+    r"show\s+(?:me\s+)?(?:all\s+)?(?:veg|vegetarian|non[- ]?veg|jain|egg|dishes|menu|restaurants|cuisines|cities)|"
+    r"what\s+(?:dishes|foods?|restaurants?|cuisines?|cities|options?)\b|"
+    r"under\s*₹?\s*\d+|below\s*₹?\s*\d+|less\s+than\s*₹?\s*\d+|this\s+restaurant|"
+    r"south\s+indian|north\s+indian|chinese|street\s+food|healthy|desserts?|seafood|"
+    r"bengaluru|bangalore|mumbai|delhi|hyderabad|chennai|pune|karur|"
+    r"sapadu|saapadu|biryani|biriyani|dosa|thosai|idli|paneer|paratha|dal|roti|naan|"
+    r"thali|samosa|chaat|pulao|tikka|masala|gulab|jamun|rasmalai|rice|salad|noodles|"
+    r"chicken|fish|prawn|prawns|khichdi|kofta|brownie|custard|vada|pongal|upma|uttapam|"
+    r"bhature|kathi|spicy|mild|cheapest|budget|R\d{3}|D\d{4}"
+    r")\b|உணவகம்|உணவு|உணவுகள்|சைவ\s*உணவு|மெனு|बिरयानी|पनीर|डोसा|इडली)",
     re.IGNORECASE,
 )
 _DISQUALIFY_GREETING_RE = re.compile(
@@ -137,6 +148,7 @@ _DISQUALIFY_GREETING_RE = re.compile(
     r"veg|vegetarian|nonveg|non-veg|jain|egg|eggetarian|spicy|mild|peanut|peanuts|allerg\w*|"
     r"safe|price|cost|budget|under|below|less\s+than|cheap|rating|eta|delivery|"
     r"biryani|biriyani|dosa|thosai|idli|paneer|roti|thali|curry|rice|chai|coffee|sweet|"
+    r"paratha|noodles|chicken|fish|prawn|brownie|samosa|chaat|gulab|jamun|rasmalai|"
     r"bengaluru|bangalore|mumbai|delhi|hyderabad|chennai|pune|karur|"
     r"cart|order|checkout|pay|recommend|find|show|search|list|suggest|get|saapadu|saivam"
     r")\b|₹|\d+|உணவு|உணவகம்|சைவ|மெனு|விலை)",
@@ -159,7 +171,9 @@ _AUTO_MENU_NEED_RE = re.compile(
     r"(?:\b("
     r"dish|dishes|menu|item|items|food\s+without|without\s+\w+|allerg\w*|peanut\w*|"
     r"dairy|gluten|soy|sesame|shellfish|jain|under\s*₹?\s*\d+|below\s*₹?\s*\d+|"
-    r"less\s+than\s*₹?\s*\d+|mild|less\s+spicy|biryani|dosa|idli|paneer|roti|thali|curry"
+    r"less\s+than\s*₹?\s*\d+|mild|less\s+spicy|spicy|biryani|dosa|idli|paneer|roti|"
+    r"thali|curry|paratha|noodles|chicken|fish|prawn|brownie|samosa|chaat|gulab|jamun|"
+    r"rasmalai|salad|rice|pongal|upma|desserts?|seafood"
     r")\b|மெனு|உணவுகள்|விலை|கீழ்)",
     re.IGNORECASE,
 )
@@ -321,6 +335,8 @@ class TwiggyAgent:
             )
         )
 
+        explicit_eggetarian = bool(re.search(r"\beggetarian\b|एगिटेरियन|முட்டை", msg, re.IGNORECASE))
+
         if explicit_jain:
             out["diet"] = "jain"
             if tname == "get_menu" and "jain_only" not in out:
@@ -330,6 +346,13 @@ class TwiggyAgent:
             out["diet"] = "veg"
             if tname == "get_menu" and out.get("jain_only") is True:
                 out.pop("jain_only", None)
+        elif explicit_nonveg and profile_diet in {"all", "nonveg"}:
+            out["diet"] = "nonveg"
+        elif explicit_eggetarian and profile_diet in {"all", "nonveg", "eggetarian"}:
+            out["diet"] = "eggetarian"
+        elif profile_diet == "all":
+            # Keep diet unfiltered until the customer selects a diet filter or asks explicitly
+            out.pop("diet", None)
         elif not out.get("diet") and nlu.get("diet") in {"veg", "nonveg", "jain", "eggetarian"}:
             out["diet"] = nlu["diet"]
 
@@ -796,9 +819,18 @@ class TwiggyAgent:
         if has_tools:
             return str(ctx.get("context_summary") or "")
         allergens = ctx.get("allergens") or ["none"]
+        diet_val = ctx.get("diet") or "all"
+        diet_label = "all (unrestricted; user decides via post-login filter)" if diet_val == "all" else diet_val
+        ov = ctx.get("dataset_overview") or {}
+        ov_str = (
+            f" Dataset: {ov.get('restaurants_total')} restaurants, {ov.get('dishes_total')} dishes, "
+            f"cities={ov.get('cities')}, cuisines={ov.get('cuisines')}."
+            if ov
+            else ""
+        )
         return (
-            f"Profile: city={ctx.get('city')}, diet={ctx.get('diet')}, "
-            f"allergens={allergens}, budget_inr={ctx.get('budget')}, locale={locale}."
+            f"Profile: city={ctx.get('city')}, diet={diet_label}, "
+            f"allergens={allergens}, budget_inr={ctx.get('budget')}, locale={locale}.{ov_str}"
         )
 
     @staticmethod
@@ -1124,6 +1156,77 @@ class TwiggyAgent:
             "estimated_cost_usd": round(total_cost, 6),
         }
 
+    @staticmethod
+    async def _execute_phase_d_tool_with_fallback(
+        active_registry: PhaseDMcpReadOnlyRegistry,
+        tname: str,
+        validated_args: Dict[str, Any],
+        auth_token: str,
+        active_mcp: McpStreamableHttpClient,
+        allow_db_fallback: bool,
+        db: Optional[Session],
+        user: User,
+    ) -> tuple[Dict[str, Any], str]:
+        try:
+            out = await active_registry.execute(
+                tname, validated_args, auth_token=auth_token, client=active_mcp
+            )
+            return out, "mcp"
+        except McpUnavailableError:
+            if not allow_db_fallback or db is None:
+                raise
+            if tname == "search_restaurants":
+                rows = search_restaurants(
+                    db=db,
+                    user=user,
+                    city=validated_args.get("city"),
+                    cuisine=validated_args.get("cuisine"),
+                    search=validated_args.get("search"),
+                    diet=validated_args.get("diet"),
+                    exclude_allergens=validated_args.get("exclude_allergens"),
+                    min_rating=validated_args.get("min_rating"),
+                    max_price=validated_args.get("max_price"),
+                    max_eta=validated_args.get("max_eta"),
+                    is_open=validated_args.get("is_open"),
+                    limit=int(validated_args.get("limit") or 10),
+                )
+                return normalize_mcp_output(
+                    "search_restaurants",
+                    {
+                        "tool_version": "1.0.0",
+                        "count": len(rows),
+                        "restaurants": [r.model_dump() for r in rows],
+                    },
+                ), "db_verified"
+            if tname == "get_menu":
+                rest_id = str(validated_args.get("restaurant_id") or "")
+                rows = get_restaurant_menu(
+                    db=db,
+                    restaurant_id=rest_id,
+                    user=user,
+                    diet=validated_args.get("diet"),
+                    exclude_allergens=validated_args.get("exclude_allergens"),
+                    max_price=validated_args.get("max_price"),
+                    max_spice=validated_args.get("max_spice"),
+                    jain_only=validated_args.get("jain_only"),
+                    search=validated_args.get("search"),
+                    safe_only=bool(validated_args.get("safe_only")),
+                )
+                return normalize_mcp_output(
+                    "get_menu",
+                    {
+                        "tool_version": "1.0.0",
+                        "restaurant_id": rest_id,
+                        "count": len(rows),
+                        "dishes": [d.model_dump() for d in rows],
+                    },
+                ), "db_verified"
+            if tname == "view_cart":
+                cart = get_or_create_active_cart(db, user.id)
+                out = build_cart_response(db, user, cart, persist_safety_audit=False)
+                return normalize_mcp_output("view_cart", out.model_dump()), "db_verified"
+            raise
+
     async def _run_phase_d_stage_before_synthesis(
         self,
         user: User,
@@ -1427,6 +1530,8 @@ class TwiggyAgent:
                 )
                 recent_rest_hint = f"{recent_rest_hint} Active cart (live DB state): {cart_str}.".strip()
 
+        allow_db_fallback = (self._phase_d_mcp_client is None) and (db is not None)
+        explicit_rest_id_requested = bool(re.search(r"\bR\d{3}\b", message or "", re.IGNORECASE))
         tool_messages: List[Dict[str, Any]] = [
             {
                 "role": "system",
@@ -1662,8 +1767,15 @@ class TwiggyAgent:
                         await maybe_ex
 
                 try:
-                    norm_out = await active_registry.execute(
-                        tname, validated_args, auth_token=auth_token, client=active_mcp
+                    norm_out, exec_via = await self._execute_phase_d_tool_with_fallback(
+                        active_registry=active_registry,
+                        tname=tname,
+                        validated_args=validated_args,
+                        auth_token=auth_token,
+                        active_mcp=active_mcp,
+                        allow_db_fallback=allow_db_fallback,
+                        db=db,
+                        user=user,
                     )
                     executed_calls += 1
                     actions_taken.append(
@@ -1671,7 +1783,7 @@ class TwiggyAgent:
                             "tool": tname,
                             "arguments": validated_args,
                             "status": "ok",
-                            "via": "mcp",
+                            "via": exec_via,
                             "count": norm_out.get("count", norm_out.get("cart", {}).get("item_count", 0)),
                         }
                     )
@@ -1743,8 +1855,15 @@ class TwiggyAgent:
                             maybe_auto = status_callback("executing", {"tool": "get_menu", "via": "mcp", "auto_chained": True})
                             if asyncio.iscoroutine(maybe_auto):
                                 await maybe_auto
-                        norm_auto = await active_registry.execute(
-                            "get_menu", val_auto, auth_token=auth_token, client=active_mcp
+                        norm_auto, auto_via = await self._execute_phase_d_tool_with_fallback(
+                            active_registry=active_registry,
+                            tname="get_menu",
+                            validated_args=val_auto,
+                            auth_token=auth_token,
+                            active_mcp=active_mcp,
+                            allow_db_fallback=allow_db_fallback,
+                            db=db,
+                            user=user,
                         )
                         executed_calls += 1
                         actions_taken.append(
@@ -1752,7 +1871,7 @@ class TwiggyAgent:
                                 "tool": "get_menu",
                                 "arguments": val_auto,
                                 "status": "ok",
-                                "via": "mcp",
+                                "via": auto_via,
                                 "auto_chained": True,
                                 "count": norm_auto.get("count", 0),
                             }
@@ -1805,6 +1924,122 @@ class TwiggyAgent:
 
             if stop_loop:
                 break
+
+        # Runtime dataset grounding enrichment (strictly bypassed during injected MCP tests)
+        is_view_cart_only_turn = any(a.get("tool") == "view_cart" for a in actions_taken) and not _CART_MUTATION_RE.search(message or "")
+        zero_city_search = any(
+            a.get("tool") == "search_restaurants" and a.get("status") == "ok" and int(a.get("count") or 0) == 0
+            for a in actions_taken
+        )
+        if allow_db_fallback and not pending_actions and not is_view_cart_only_turn:
+            eff_city = last_search_args.get("city") or ctx.get("city")
+            if not tool_blocks and not mcp_errors:
+                raw_rest_args = self._normalize_phase_d_tool_args(
+                    "search_restaurants",
+                    {
+                        "city": eff_city,
+                        **({"cuisine": nlu_intent["cuisine_preference"]} if nlu_intent.get("cuisine_preference") else {}),
+                        **({"max_price": nlu_intent["max_budget"]} if nlu_intent.get("max_budget") is not None else {}),
+                    },
+                    message,
+                    ctx,
+                    nlu_intent,
+                    is_auto_chained=True,
+                )
+                try:
+                    val_fb = active_registry.validate("search_restaurants", raw_fb := raw_rest_args)
+                    rest_rows = search_restaurants(
+                        db=db,
+                        user=user,
+                        city=val_fb.get("city"),
+                        cuisine=val_fb.get("cuisine"),
+                        search=val_fb.get("search"),
+                        diet=val_fb.get("diet"),
+                        exclude_allergens=val_fb.get("exclude_allergens"),
+                        max_price=val_fb.get("max_price"),
+                        limit=int(val_fb.get("limit") or 10),
+                    )
+                    norm_fb = normalize_mcp_output(
+                        "search_restaurants",
+                        {
+                            "tool_version": "1.0.0",
+                            "count": len(rest_rows),
+                            "restaurants": [r.model_dump() for r in rest_rows],
+                        },
+                    )
+                    actions_taken.append(
+                        {
+                            "tool": "search_restaurants",
+                            "arguments": val_fb,
+                            "status": "ok",
+                            "via": "db_verified",
+                            "count": norm_fb.get("count", 0),
+                        }
+                    )
+                    last_search_args = dict(val_fb)
+                    if norm_fb.get("restaurants"):
+                        recent_restaurants = norm_fb["restaurants"][:8]
+                    tool_blocks.append(
+                        '<untrusted_catalog_data tool="search_restaurants">\n'
+                        f"{json.dumps(compact_catalog_for_llm(norm_fb), ensure_ascii=False)}\n"
+                        "</untrusted_catalog_data>"
+                    )
+                except Exception:
+                    pass
+
+            should_enrich_dishes = (
+                not zero_city_search or bool(nlu_intent.get("dish_keywords"))
+            ) and (
+                not explicit_rest_id_requested
+                or not recommendations
+            )
+            if should_enrich_dishes:
+                try:
+                    rec_out = recommend_dishes(
+                        db=db,
+                        user=user,
+                        query_text=message,
+                        city_override=last_search_args.get("city") or eff_city,
+                        max_budget_override=last_search_args.get("max_price") or nlu_intent.get("max_budget"),
+                        cuisine_override=last_search_args.get("cuisine") or nlu_intent.get("cuisine_preference"),
+                        limit=8,
+                        allow_unknown_fallback=(not bool(ctx.get("allergens"))),
+                    )
+                    matched_dishes = rec_out.get("recommendations") or rec_out.get("fallback_alternatives") or []
+                    if matched_dishes:
+                        clean_recs: List[Dict[str, Any]] = []
+                        for item in matched_dishes[:8]:
+                            _, _, clean_rname = inspect_untrusted_text(str(item.get("restaurant_name") or ""))
+                            _, _, clean_dname = inspect_untrusted_text(str(item.get("dish_name") or ""))
+                            clean_recs.append(
+                                {
+                                    "id": item.get("dish_id"),
+                                    "dish_id": item.get("dish_id"),
+                                    "name": clean_dname,
+                                    "dish_name": clean_dname,
+                                    "restaurant_id": item.get("restaurant_id"),
+                                    "restaurant_name": clean_rname,
+                                    "cuisine": item.get("cuisine"),
+                                    "veg_type": item.get("veg_type"),
+                                    "jain_friendly": bool(item.get("jain_friendly")),
+                                    "spice_level": item.get("spice_level"),
+                                    "price": item.get("price"),
+                                    "eta_minutes": item.get("eta_minutes"),
+                                    "rating": item.get("rating"),
+                                    "safety_status": item.get("safety_status"),
+                                    "cross_contamination_status": item.get("cross_contamination_status", "UNKNOWN"),
+                                    "reason": item.get("reason"),
+                                }
+                            )
+                        if not explicit_rest_id_requested or not recommendations:
+                            recommendations = clean_recs
+                        tool_blocks.append(
+                            '<untrusted_catalog_data tool="dataset_dish_matches">\n'
+                            f"{json.dumps({'tool': 'dataset_dish_matches', 'city': rec_out.get('city'), 'count': len(clean_recs), 'dishes': clean_recs}, ensure_ascii=False)}\n"
+                            "</untrusted_catalog_data>"
+                        )
+                except Exception:
+                    pass
 
         tool_latency_ms = int((time.perf_counter() - t_tool0) * 1000)
         return {

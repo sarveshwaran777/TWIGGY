@@ -65,7 +65,7 @@ export interface UserProfile {
   city: string;
   lat: number | null;
   lng: number | null;
-  diet: "veg" | "nonveg" | "jain" | "eggetarian";
+  diet: "all" | "veg" | "nonveg" | "jain" | "eggetarian";
   allergens: string[];
   default_budget: number;
   spice_tolerance: number;

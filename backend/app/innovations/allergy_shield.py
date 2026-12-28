@@ -31,6 +31,10 @@ ALLERGEN_SYNONYMS: dict[str, set[str]] = {
 }
 
 DIET_ALIAS: dict[str, str] = {
+    "all": "all",
+    "any": "all",
+    "none": "all",
+    "no_filter": "all",
     "veg": "veg",
     "vegetarian": "veg",
     "nonveg": "nonveg",
@@ -43,7 +47,7 @@ DIET_ALIAS: dict[str, str] = {
 
 def normalize_diet(diet: Optional[str]) -> str:
     if not diet:
-        return "veg"
+        return "all"
     return DIET_ALIAS.get(diet.strip().lower(), "veg")
 
 
@@ -178,7 +182,10 @@ def evaluate_dish_safety(
 
     # 1. Diet verification (deterministic)
     diet_status = "PASS"
-    diet_reason = f"Compatible with {norm_diet} diet."
+    if norm_diet == "all":
+        diet_reason = "All diets shown (no diet filter active)."
+    else:
+        diet_reason = f"Compatible with {norm_diet} diet."
     if norm_diet == "veg" and dish.veg_type != "veg":
         diet_status = "BLOCKED"
         diet_reason = f"Dish veg_type='{dish.veg_type}' violates strict 'veg' diet."
@@ -327,7 +334,7 @@ def evaluate_dish_safety(
 
 def get_user_restrictions(db: Session, user: User) -> tuple[str, list[str]]:
     profile = db.get(UserProfile, user.id)
-    diet = normalize_diet(profile.diet if profile else "veg")
+    diet = normalize_diet(profile.diet if profile else "all")
     allergens = [
         ua.allergen
         for ua in db.query(UserAllergen)

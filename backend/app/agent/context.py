@@ -2,15 +2,42 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.agent.config import agent_settings
 from app.agent.memory import get_user_food_preferences
+from app.cache import cache_bus
 from app.innovations.allergy_shield import get_user_restrictions
 from app.models.agent import AgentMessage
 from app.models.auth import User, UserProfile
 from app.models.catalog import Dish, Restaurant
 from app.models.commerce import Cart, CartItem
+
+
+def get_dataset_catalog_overview(db: Session) -> Dict[str, Any]:
+    """Return cached live statistics from the seeded restaurant & dish dataset."""
+    cached = cache_bus.get_sync("catalog:dataset_overview")
+    if isinstance(cached, dict) and cached.get("restaurants_total"):
+        return cached
+    rest_rows = db.query(Restaurant.city, Restaurant.cuisine, Restaurant.is_open).all()
+    if not rest_rows:
+        return {}
+    cities = sorted({str(r[0]) for r in rest_rows if r[0]})
+    cuisines = sorted({str(r[1]) for r in rest_rows if r[1]})
+    open_count = sum(1 for r in rest_rows if r[2])
+    dish_stats = db.query(func.count(Dish.id), func.min(Dish.price), func.max(Dish.price)).first()
+    overview = {
+        "restaurants_total": len(rest_rows),
+        "restaurants_open": open_count,
+        "dishes_total": int(dish_stats[0] or 0) if dish_stats else 0,
+        "min_price": int(dish_stats[1] or 0) if dish_stats and dish_stats[1] is not None else 0,
+        "max_price": int(dish_stats[2] or 0) if dish_stats and dish_stats[2] is not None else 0,
+        "cities": cities,
+        "cuisines": cuisines,
+    }
+    cache_bus.set_sync("catalog:dataset_overview", overview, ttl_seconds=300)
+    return overview
 
 
 def build_agent_context(
@@ -101,10 +128,25 @@ def build_agent_context(
             for it in active_cart_items[:6]
         )
 
+    overview = get_dataset_catalog_overview(db)
+    overview_hint = ""
+    if overview:
+        overview_hint = (
+            f" Catalog Dataset Summary: {overview['restaurants_total']} restaurants "
+            f"({overview['restaurants_open']} open), {overview['dishes_total']} dishes, "
+            f"cities={overview['cities']}, cuisines={overview['cuisines']}, "
+            f"price_range=₹{overview['min_price']}-₹{overview['max_price']}."
+        )
+    diet_desc = (
+        "all (no dietary filter selected yet; customer decides via filter after login)"
+        if diet == "all"
+        else diet
+    )
+
     context_summary = (
-        f"Authenticated Customer Safety Profile: city={city}, diet={diet}, "
+        f"Authenticated Customer Safety Profile: city={city}, diet={diet_desc}, "
         f"allergens_excluded={allergens or ['none']}, default_budget_inr={budget}, spice_tolerance={spice}/5, "
-        f"preferred_response_locale={locale}.{rest_hint}{rec_hint}{cart_hint}"
+        f"preferred_response_locale={locale}.{overview_hint}{rest_hint}{rec_hint}{cart_hint}"
     )
     if pref_data.get("consent_given") and pref_data.get("preferences"):
         context_summary += f" Consented Preferences: {pref_data['preferences']}."
@@ -115,6 +157,7 @@ def build_agent_context(
         "allergens": allergens,
         "budget": budget,
         "spice_tolerance": spice,
+        "dataset_overview": overview,
         "history": history,
         "recent_restaurants": recent_restaurants,
         "recent_recommendations": recent_recommendations,

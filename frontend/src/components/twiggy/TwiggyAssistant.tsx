@@ -4,21 +4,18 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  ArrowRight,
   Flame,
-  Home,
   Languages,
   MessageSquare,
   Plus,
-  RefreshCw,
   ShieldCheck,
-  ShoppingBag,
   Sparkles,
   Utensils,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
+import { PostLoginFilterBar } from "@/components/PostLoginFilterBar";
 import { AgentStatus } from "@/components/twiggy/AgentStatus";
 import { ChatInput } from "@/components/twiggy/ChatInput";
 import { ChatMessages } from "@/components/twiggy/ChatMessages";
@@ -62,7 +59,6 @@ const BENTO_ACTIONS = [
 export function TwiggyAssistant({ compact = false }: { compact?: boolean }) {
   const { token, profile } = useAuth();
   const twiggy = useTwiggy();
-  const [heroInput, setHeroInput] = useState("");
   const [voiceStageOpen, setVoiceStageOpen] = useState(false);
 
   const voiceIn = useVoiceInput((transcript) => {
@@ -127,17 +123,18 @@ export function TwiggyAssistant({ compact = false }: { compact?: boolean }) {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold tracking-tight text-stone-900 sm:text-lg dark:text-stone-100">
-                {inVoiceView ? "Voice Chat" : inChatView ? "Smart Chat" : "Twiggy JARVIS Assistant"}
+                {inVoiceView ? "Voice Chat" : inChatView ? "Smart Chat" : "Twiggy AI"}
               </h2>
               {profile && (
                 <span className="hidden items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-semibold text-violet-800 shadow-sm sm:inline-flex dark:bg-violet-950/60 dark:text-violet-200">
-                  <ShieldCheck className="h-3 w-3 text-emerald-600" /> {profile.city} · {profile.diet.toUpperCase()}
+                  <ShieldCheck className="h-3 w-3 text-emerald-600" /> {profile.city} ·{" "}
+                  {profile.diet === "all" ? "ALL FOOD" : profile.diet.toUpperCase()}
                 </span>
               )}
             </div>
             <p className="text-[11px] text-stone-500 dark:text-stone-400">
               {inVoiceView || inChatView
-                ? "Twiggy JARVIS Assistant · English · தமிழ் · Tanglish · हिन्दी"
+                ? "Twiggy AI · English · தமிழ் · Tanglish · हिन्दी"
                 : "English · தமிழ் · Tanglish · हिन्दी — voice & text ordering"}
             </p>
           </div>
@@ -211,6 +208,8 @@ export function TwiggyAssistant({ compact = false }: { compact?: boolean }) {
         modelAvailable={twiggy.providerInfo.model_available}
         ollamaOnline={twiggy.providerInfo.ollama_available}
       />
+
+      <PostLoginFilterBar compact={true} />
 
       <ErrorBanner message={twiggy.error || voiceIn.voiceError} />
 
@@ -315,7 +314,7 @@ export function TwiggyAssistant({ compact = false }: { compact?: boolean }) {
           />
         </div>
       ) : (
-        /* Screen 1: Hero Welcome Canvas + 2x2 Bento + Floating Dock */
+        /* Screen 1: Hero Welcome Canvas + 2x2 Bento */
         <div className="relative flex flex-col gap-5 pt-2">
           <div>
             <p className="text-sm font-medium text-stone-500 dark:text-stone-400">Hey, {firstName} 👋</p>
@@ -323,36 +322,6 @@ export function TwiggyAssistant({ compact = false }: { compact?: boolean }) {
               How can I help you order today?
             </h3>
           </div>
-
-          {/* Inline Ask Input Pill */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!heroInput.trim() || !token || twiggy.busy) return;
-              void twiggy.sendMessage(heroInput);
-              setHeroInput("");
-            }}
-            className="flex items-center gap-2.5 rounded-full border border-white/95 bg-white/90 p-1.5 pl-2 shadow-[0_10px_30px_rgba(124,58,237,0.10)] backdrop-blur-xl dark:border-violet-900/50 dark:bg-stone-900/85"
-          >
-            <TwiggyOrb state={activeVisualState} size="xs" onClick={enterVoiceMode} />
-            <input
-              type="text"
-              value={heroInput}
-              disabled={!token || twiggy.busy}
-              onChange={(e) => setHeroInput(e.target.value)}
-              placeholder="Ask me anything about food, allergies, or menus..."
-              aria-label="Ask Twiggy from welcome screen"
-              className="min-w-0 flex-1 bg-transparent text-sm text-stone-800 outline-none placeholder:text-stone-400 dark:text-stone-100"
-            />
-            <button
-              type="submit"
-              disabled={!token || twiggy.busy || !heroInput.trim()}
-              aria-label="Submit welcome question"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm transition hover:brightness-110 disabled:opacity-45"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
 
           {/* 2x2 Action Bento Cards */}
           <div className="grid gap-3 sm:grid-cols-2">
@@ -401,51 +370,8 @@ export function TwiggyAssistant({ compact = false }: { compact?: boolean }) {
             </div>
           )}
 
-          {/* Bottom Floating Dock + Composer Access */}
+          {/* Composer Access */}
           <div className="flex flex-col gap-3">
-            <div className="mx-auto flex w-full max-w-sm items-center justify-between rounded-full border border-white/90 bg-white/85 px-4 py-2 shadow-[0_12px_34px_rgba(109,40,217,0.12)] backdrop-blur-xl dark:border-violet-900/50 dark:bg-stone-900/85">
-              <button
-                type="button"
-                onClick={twiggy.resetConversation}
-                aria-label="Home assistant view"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300"
-              >
-                <Home className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                disabled={!token || twiggy.busy}
-                onClick={() => void twiggy.sendMessage("View my cart")}
-                aria-label="Ask about cart"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 transition hover:bg-violet-50 hover:text-violet-700 disabled:opacity-50 dark:text-stone-400"
-              >
-                <MessageSquare className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={enterVoiceMode}
-                aria-label="Open Voice Chat"
-                className="-my-2 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-lg shadow-violet-500/35 transition hover:scale-105"
-              >
-                <Sparkles className="h-5 w-5" />
-              </button>
-              <Link
-                href="/orders"
-                aria-label="My Orders"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 transition hover:bg-violet-50 hover:text-violet-700 dark:text-stone-400"
-              >
-                <ShoppingBag className="h-4 w-4" />
-              </Link>
-              <button
-                type="button"
-                onClick={twiggy.resetConversation}
-                aria-label="Reset session"
-                className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 transition hover:bg-violet-50 hover:text-violet-700 dark:text-stone-400"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </button>
-            </div>
-
             <ChatInput
               disabled={!token || twiggy.busy}
               listening={voiceIn.listening}

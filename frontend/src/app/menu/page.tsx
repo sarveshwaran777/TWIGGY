@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Clock, Flame, Plus, Search, Store } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { PostLoginFilterBar } from "@/components/PostLoginFilterBar";
 import { DietBadge, ErrorBanner, SafetyBadge } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -26,25 +27,28 @@ interface RecommendationItem {
 
 export default function MenuExplorerPage() {
   const { token, profile, refreshCart, notify } = useAuth();
-  const [query, setQuery] = useState("vegetarian food under 400");
-  const [maxPrice, setMaxPrice] = useState<string>("400");
+  const [query, setQuery] = useState("popular dishes");
+  const [maxPrice, setMaxPrice] = useState<string>("500");
   const [city, setCity] = useState(profile?.city || "Bengaluru");
+  const [cuisine, setCuisine] = useState("");
   const [items, setItems] = useState<RecommendationItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function searchDishes() {
+  async function searchDishes(cityOverride?: string) {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
+      const effCity = cityOverride ?? city;
       const res = await apiFetch<{ recommendations: RecommendationItem[] }>("/api/intelligence/recommend", {
         method: "POST",
         body: {
           query,
-          city,
+          city: effCity,
+          cuisine: cuisine || null,
           max_budget: maxPrice ? Number(maxPrice) : null,
-          limit: 20,
+          limit: 30,
           allow_unknown_fallback: true,
         },
       });
@@ -58,8 +62,10 @@ export default function MenuExplorerPage() {
 
   useEffect(() => {
     if (profile?.city) setCity(profile.city);
-    if (token) searchDishes();
-  }, [token]);
+    if (profile?.default_budget) setMaxPrice(String(profile.default_budget));
+    if (token) void searchDishes(profile?.city);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, profile?.city, profile?.diet, profile?.default_budget, profile?.allergens?.join(","), cuisine]);
 
   async function addDish(d: RecommendationItem) {
     try {
@@ -96,12 +102,14 @@ export default function MenuExplorerPage() {
           </div>
         )}
 
+        <PostLoginFilterBar />
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            searchDishes();
+            void searchDishes();
           }}
-          className="card-surface grid gap-3 rounded-2xl p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4"
+          className="card-surface grid gap-3 rounded-2xl p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-5"
         >
           <label className="field-label sm:col-span-2">
             What are you craving?
@@ -110,7 +118,7 @@ export default function MenuExplorerPage() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="e.g. spicy paneer, light jain, dessert..."
+                placeholder="e.g. spicy paneer, biryani, jain, dessert..."
                 className="input-field pl-9"
               />
             </div>
@@ -119,6 +127,17 @@ export default function MenuExplorerPage() {
             City
             <select value={city} onChange={(e) => setCity(e.target.value)} className="input-field">
               {["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"].map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field-label">
+            Cuisine
+            <select value={cuisine} onChange={(e) => setCuisine(e.target.value)} className="input-field">
+              <option value="">All Cuisines</option>
+              {["South Indian", "North Indian", "Chinese", "Biryani", "Street Food", "Healthy", "Desserts", "Seafood"].map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>

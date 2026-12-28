@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth-context";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 const DIETS = [
+  { value: "all", label: "All Food (No Filter)" },
   { value: "veg", label: "Vegetarian" },
   { value: "jain", label: "Jain Strict" },
   { value: "eggetarian", label: "Eggetarian" },
@@ -27,7 +28,7 @@ export default function OnboardingPage() {
   const [addressLine, setAddressLine] = useState(profile?.address_line || "Indiranagar 100ft Road");
   const [addressValid, setAddressValid] = useState<{ eligible: boolean; reason: string } | null>(null);
 
-  const [diet, setDiet] = useState<"veg" | "nonveg" | "jain" | "eggetarian">(profile?.diet || "veg");
+  const [diet, setDiet] = useState<"all" | "veg" | "nonveg" | "jain" | "eggetarian">(profile?.diet || "all");
   const [allergens, setAllergens] = useState<string[]>(profile?.allergens || []);
   const [budget, setBudget] = useState<number>(profile?.default_budget || 500);
   const [spice, setSpice] = useState<number>(profile?.spice_tolerance ?? 3);
@@ -91,7 +92,7 @@ export default function OnboardingPage() {
       });
       await refreshProfile();
       notify("Onboarding preferences saved and active across Genie & MCP.", "success");
-      router.push("/genie");
+      router.push("/twiggy");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save profile settings");
     } finally {
@@ -215,7 +216,7 @@ export default function OnboardingPage() {
                 <div className="flex items-center gap-2 font-bold text-sm">
                   <ShieldCheck className="w-4 h-4 text-brand-500" /> Deterministic Diet & Allergen Guardrails
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {DIETS.map((d) => (
                     <button
                       key={d.value}

@@ -1,8 +1,12 @@
 import React from "react";
 import { describe, it, expect, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  authState.token = null;
+  authState.profile = null;
+});
 import { DietBadge, EmptyState, ErrorBanner, SafetyBadge } from "@/components/ui";
 import { getCuisineImage } from "@/lib/cuisine-art";
 
@@ -11,6 +15,13 @@ import { ApprovalCard } from "@/components/twiggy/ApprovalCard";
 import { FoodCards } from "@/components/twiggy/FoodCards";
 import { TwiggyOrb } from "@/components/twiggy/TwiggyOrb";
 import { TwiggyAssistant } from "@/components/twiggy/TwiggyAssistant";
+import { PostLoginFilterBar } from "@/components/PostLoginFilterBar";
+import AuthPage from "@/app/auth/page";
+
+const authState = vi.hoisted(() => ({
+  token: null as string | null,
+  profile: null as Record<string, unknown> | null,
+}));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -35,11 +46,12 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({
-    token: null,
-    profile: null,
+    token: authState.token,
+    profile: authState.profile,
     cart: null,
     refreshCart: vi.fn(),
     refreshProfile: vi.fn(),
+    loginWithToken: vi.fn(),
     logout: vi.fn(),
     notify: vi.fn(),
     theme: "light",
@@ -172,8 +184,41 @@ describe("Twiggy Genie UI Safety & Diet Components", () => {
     expect(screen.getByText(/Remove 2x/)).toBeTruthy();
 
     render(<TwiggyAssistant />);
-    expect(screen.getByText("Twiggy JARVIS Assistant")).toBeTruthy();
+    expect(screen.getByText("Twiggy AI")).toBeTruthy();
     expect(screen.getByText("தமிழ்")).toBeTruthy();
     expect(screen.getByText(/Verkadalai illaama veg saapadu kaattu/)).toBeTruthy();
+  });
+
+  it("omits Diet during signup/login and exposes Diet/City/Budget filters after login", () => {
+    render(<AuthPage />);
+    expect(screen.queryByText("Diet")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Create Account/i }));
+    expect(screen.getByLabelText("Full name")).toBeTruthy();
+    expect(screen.queryByLabelText("Diet")).toBeNull();
+
+    authState.token = "tok-123";
+    authState.profile = {
+      user_id: "u1",
+      email: "u@example.com",
+      full_name: "Kavya Nair",
+      is_eval_user: false,
+      is_admin: false,
+      address_line: "Indiranagar",
+      city: "Bengaluru",
+      lat: null,
+      lng: null,
+      diet: "all",
+      allergens: [],
+      default_budget: 500,
+      spice_tolerance: 3,
+      memory_enabled: true,
+    };
+    render(<PostLoginFilterBar />);
+    expect(screen.getByText("All Food")).toBeTruthy();
+    expect(screen.getByText("Veg")).toBeTruthy();
+    expect(screen.getByText("Non-Veg")).toBeTruthy();
+    expect(screen.getByText("Jain")).toBeTruthy();
+    expect(screen.getByText("Eggetarian")).toBeTruthy();
+    expect(screen.getByText("Decide diet filter anytime")).toBeTruthy();
   });
 });
